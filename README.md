@@ -1,12 +1,12 @@
-# lesson-03 · 按权限选择工具
+# lesson-04-start · 复现重启后记忆丢失
 
-这是第 03 阶段的 Go 与 TypeScript 练习快照。完成第 03 阶段。接着在 `lesson-04-start` 中尝试跨进程读回会话。
+这是第 04 阶段的 Go 与 TypeScript 练习快照。观察第二个进程为什么只能回显 `recall`，再给会话加上本地存储。
 
 在这个工作树的根目录运行。请使用单独的练习目录和合成数据，保留主分支作为教材。建议使用 macOS 和主分支推荐的 Go 与 Node.js 版本。
 
 ```sh
 npm ci
-npm run lesson -- 03
+npm run lesson -- 04
 ```
 
 三位课号、`--read` 和 `--practice` 的入口在 **main**。回到主工作树看 `docs/lessons/README.md`，确认这一课的起点与完成版。旧版实现只供本地复现实验，勿接入真实凭据或暴露到网络。

@@ -145,7 +145,7 @@ function asyncCli(port, args, env) {
   });
 }
 
-test('chapter 04 concurrent Go and TS turns cannot overwrite a revision', deadline, async () => {
+test('chapter 05 concurrent Go and TS turns cannot overwrite a revision', deadline, async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-store-race-'));
   let waiting;
   try {
