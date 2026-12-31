@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, rm, readdir } from 'node:fs/promises';
+import { appendFile, mkdtemp, readFile, rm, readdir, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -344,4 +344,200 @@ test('chapter 05 rejects a non-array tool delta and oversized UTF-8 data line', 
       assert.ok(outcomes.every(item => item.body === null));
     }
   });
+});
+
+test('chapter 08 successful and failed attempts project independently from conversation history', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-attempts-'));
+  const env = { DSH_STORE: root, DSH_AUDIT: '1' };
+  try {
+    assert.equal(cli(ports[0], ['run', 'remember synthetic-phrase'], env).status, 0);
+    assert.equal(cli(ports[1], ['run', 'loop'], { ...env, DSH_MAX_ROUNDS: '2' }).code, 'round_limit');
+    const read = both(['attempts', 'demo'], env);
+    assert.equal(read.status, 0);
+    const attempts = read.output[0];
+    assert.equal(attempts.length, 2);
+    const committed = attempts.find(attempt => attempt.status === 'committed');
+    assert.equal(committed.revision, 1);
+    assert.deepEqual(committed.events.map(event => event.type), ['turn.started', 'model.request', 'turn.completed']);
+    const failed = attempts.find(attempt => attempt.status === 'failed');
+    assert.equal(failed.events.at(-1).code, 'round_limit');
+    assert.deepEqual(failed.events.map(({ seq }) => seq), [1, 2, 3, 4, 5, 6]);
+    assert.ok(!JSON.stringify(attempts).includes('synthetic-phrase'));
+    assert.ok(!JSON.stringify(attempts).includes('catalog:ok'));
+    for (const attempt of attempts) {
+      const data = await readFile(join(root, '.attempts', 'demo', attempt.id + '.jsonl'), 'utf8');
+      assert.ok(!data.includes('synthetic-phrase') && !data.includes('catalog:ok'));
+      for (const line of data.trimEnd().split('\n')) {
+        assert.ok(Object.keys(JSON.parse(line)).every(key => ['seq', 'type', 'round', 'code'].includes(key)));
+      }
+    }
+    const records = both(['replay', 'demo'], env).output[0];
+    assert.equal(records.length, 1);
+    assert.equal(records[0].attemptId, committed.id);
+    assert.equal(records[0].text, 'echo: remember synthetic-phrase');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('chapter 08 RPC progress precedes provider completion and crash leaves only an unclosed attempt', deadline, async t => {
+  const { createInterface } = await import('node:readline');
+  const { once } = await import('node:events');
+  const root = await mkdtemp(join(tmpdir(), 'dsh-crash-'));
+  try {
+    for (const port of ports) assert.equal(cli(port, ['attempts', 'demo'], { DSH_STORE: root }).status, 0);
+    let onRequest;
+    await withModel(() => onRequest(), async env => {
+      const options = { ...env, DSH_STORE: root, DSH_AUDIT: '1' };
+      for (const [language, bin, base] of ports) {
+        const hit = new Promise(resolve => { onRequest = resolve; });
+        const child = spawn(bin, [...base, 'rpc'], { env: environment(options) });
+        const closed = once(child, 'close');
+        const abort = () => child.kill();
+        t.signal.addEventListener('abort', abort, { once: true });
+        const lines = createInterface({ input: child.stdout });
+        const output = lines[Symbol.asyncIterator]();
+        try {
+          const frame = JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'run',
+            params: { prompt: 'synthetic-crash', session: language, events: true } });
+          child.stdin.write(frame + '\n');
+          const received = [];
+          for (let i = 0; i < 2; i++) received.push(JSON.parse((await output.next()).value));
+          assert.deepEqual(received, ['turn.started', 'model.request'].map((type, i) => ({
+            jsonrpc: '2.0', method: 'run/event', params: { requestId: 5, event: {
+              seq: i + 1, type, ...(i ? { round: 1 } : {}),
+            } },
+          })));
+          await hit; // Hold the actual SSE request open while checking durable progress.
+          const [before] = cli(ports.find(([name]) => name !== language), ['attempts', language], options).output[0];
+          assert.equal(before.status, 'unclosed');
+          assert.deepEqual(before.events, received.map(message => message.params.event));
+          child.kill('SIGKILL');
+          await closed;
+          assert.deepEqual(both(['attempts', language], options).output[0], [before]);
+          assert.deepEqual(both(['replay', language], options).output[0], []);
+        } finally {
+          lines.close();
+          child.stdin.destroy();
+          t.signal.removeEventListener('abort', abort);
+          if (child.exitCode === null && child.signalCode === null) child.kill();
+        }
+      }
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('chapter 08 reports a complete corrupt row and ignores a torn last row', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-audit-torn-'));
+  const env = { DSH_STORE: root, DSH_AUDIT: '1' };
+  try {
+    assert.equal(cli(ports[0], ['run', 'hello'], env).status, 0);
+    const before = both(['attempts', 'demo'], env);
+    const [{ id }] = before.output[0];
+    const file = join(root, '.attempts', 'demo', id + '.jsonl');
+    await appendFile(file, '{"seq"');
+    assert.deepEqual(both(['attempts', 'demo'], env), before);
+    await appendFile(file, '\n');
+    assert.deepEqual(both(['attempts', 'demo'], env), { status: 1, output: [], code: 'audit_corrupt' });
+    assert.equal(both(['replay', 'demo'], env).output[0][0].text, 'echo: hello');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('chapter 08 audit startup failure prevents any provider request', deadline, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-audit-io-'));
+  try {
+    await writeFile(join(root, '.attempts'), 'synthetic obstruction');
+    await withModel((_body, res) => streamed(res, [{ content: 'unexpected' }]), async (env, requests) => {
+      const options = { ...env, DSH_STORE: root, DSH_AUDIT: '1' };
+      const outcomes = await Promise.all(ports.map(port => asyncCli(port, ['run', 'should-not-run'], options)));
+      assert.deepEqual(outcomes, ports.map(() => ({ status: 1, body: null, code: 'audit_io' })));
+      assert.equal(requests.length, 0);
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('chapter 08 live notifications correlate to IDs and precede a final result or error', () => {
+  const input = [
+    { id: 'ok', method: 'run', params: { prompt: 'hello', events: true } },
+    { id: 'fail', method: 'run', params: { prompt: 'loop', events: true } },
+    { method: 'run', params: { prompt: 'invisible', events: true } },
+    { id: 'invalid', method: 'run', params: { prompt: 'hello', events: null } },
+    { id: 4, method: 'shutdown' },
+  ].map(request => JSON.stringify({ jsonrpc: '2.0', ...request })).join('\n') + '\n';
+  const { status, output } = both(['rpc'], { DSH_MAX_ROUNDS: '1' }, input);
+  assert.equal(status, 0);
+  assert.deepEqual(output.map(frame => frame.params ? [frame.params.requestId, frame.params.event.type] :
+    [frame.id, frame.error?.code]), [
+    ['ok', 'turn.started'], ['ok', 'model.request'], ['ok', 'turn.completed'], ['ok', undefined],
+    ['fail', 'turn.started'], ['fail', 'model.request'], ['fail', -32000],
+    ['invalid', -32602], [4, undefined],
+  ]);
+  assert.equal(output[3].result.text, 'echo: hello');
+  assert.equal(output[6].error.message, 'round_limit');
+});
+
+test('chapter 08 a committed reference makes missing attempt evidence explicit', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-audit-missing-'));
+  const env = { DSH_STORE: root, DSH_AUDIT: '1' };
+  try {
+    assert.equal(cli(ports[1], ['run', 'hello'], env).status, 0);
+    const records = both(['replay', 'demo'], env).output[0];
+    await unlink(join(root, '.attempts', 'demo', records[0].attemptId + '.jsonl'));
+    assert.deepEqual(both(['attempts', 'demo'], env), { status: 1, output: [], code: 'audit_corrupt' });
+    assert.deepEqual(both(['replay', 'demo'], env).output[0], records);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('chapter 08 attempt metadata requires canonical keys and accepts equivalent integers', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-audit-keys-'));
+  const env = { DSH_STORE: root, DSH_AUDIT: '1' };
+  try {
+    assert.equal(cli(ports[0], ['run', 'hello'], env).status, 0);
+    const expected = both(['attempts', 'demo'], env);
+    const [{ id }] = expected.output[0];
+    const file = join(root, '.attempts', 'demo', id + '.jsonl');
+    const original = await readFile(file, 'utf8');
+    await writeFile(file, original.replace('"seq":1', '"seq":1.0'));
+    assert.deepEqual(both(['attempts', 'demo'], env), expected);
+    await writeFile(file, original.replace('"seq":1', '"SEQ":1'));
+    assert.deepEqual(both(['attempts', 'demo'], env), { status: 1, output: [], code: 'audit_corrupt' });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('chapter 08 a concurrent commit loser remains a failed attempt', deadline, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-audit-race-'));
+  let waiting;
+  try {
+    await withModel((_body, response) => {
+      if (!waiting) {
+        waiting = response;
+        return;
+      }
+      streamed(waiting, [{ content: 'first-writer' }]);
+      streamed(response, [{ content: 'second-writer' }]);
+    }, async env => {
+      const options = { ...env, DSH_STORE: root, DSH_AUDIT: '1' };
+      const outcomes = await Promise.all(ports.map(port => execute(port, ['run', 'race'], options)));
+      assert.deepEqual(outcomes.map(item => item.status).sort(), [0, 1]);
+      const attempts = both(['attempts', 'demo'], options).output[0];
+      assert.equal(attempts.length, 2);
+      const [revision] = both(['replay', 'demo'], options).output[0];
+      assert.equal(attempts.find(attempt => attempt.status === 'committed').id, revision.attemptId);
+      const loser = attempts.find(attempt => attempt.status === 'failed');
+      assert.deepEqual(loser.events.slice(-2).map(event => [event.type, event.code]),
+        [['turn.completed', undefined], ['attempt.failed', 'session_conflict']]);
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

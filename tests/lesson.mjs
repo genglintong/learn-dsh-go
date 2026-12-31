@@ -15,8 +15,8 @@ if (/^(0[0-9][0-9]|100)$/.test(selection ?? '') && selection !== '000') {
   if (number === 100) process.exit(launch('npm', ['run', 'verify']));
   chapter = gate;
 }
-if (!/^(0[1-7])$/.test(chapter ?? '')) {
-  console.error('Usage: npm run lesson -- 001 (001–100) or -- 01 (stage 01–07)');
+if (!/^(0[1-8])$/.test(chapter ?? '')) {
+  console.error('Usage: npm run lesson -- 001 (001–100) or -- 01 (stage 01–08)');
   process.exit(2);
 }
 

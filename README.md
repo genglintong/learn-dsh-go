@@ -1,12 +1,12 @@
-# lesson-07 · 让工具的声明和实际执行一致
+# lesson-08-start · 在中断前寻找执行证据
 
-这是第 07 阶段的 Go 与 TypeScript 练习快照。完成第 07 阶段。下一步跟踪进程中断之前的操作。
+这是第 08 阶段的 Go 与 TypeScript 练习快照。检查为什么查询 `attempts` 会退出，再记录失败和已完成的尝试。
 
 在这个工作树的根目录运行。请使用单独的练习目录和合成数据，保留主分支作为教材。建议使用 macOS 和主分支推荐的 Go 与 Node.js 版本。
 
 ```sh
 npm ci
-npm run lesson -- 07
+npm run lesson -- 08
 ```
 
 三位课号、`--read` 和 `--practice` 的入口在 **main**。回到主工作树看 `docs/lessons/README.md`，确认这一课的起点与完成版。旧版实现只供本地复现实验，勿接入真实凭据或暴露到网络。
