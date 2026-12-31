@@ -1,4 +1,5 @@
-import { dispatch, type ToolCall } from './tools.js';
+import { type Registry, type ToolCall, type ToolDefinition } from './tools.js';
+import { Failure } from './errors.js';
 
 export type Message = {
   role: 'user' | 'assistant' | 'tool';
@@ -17,10 +18,8 @@ export type Event = {
 };
 export type Result = { text: string; events: Event[] };
 
-export class Failure extends Error {}
-
 export interface Model {
-  complete(messages: readonly Message[]): Promise<Message>;
+  complete(messages: readonly Message[], tools: readonly ToolDefinition[]): Promise<Message>;
 }
 
 function toolCall(id: string, name: string, args: string): ToolCall {
@@ -66,7 +65,7 @@ export function maxRounds(value: string | undefined): number {
   return rounds;
 }
 
-export async function run(model: Model, prompt: string, limit: number): Promise<Result> {
+export async function run(model: Model, registry: Registry, prompt: string, limit: number): Promise<Result> {
   if (!prompt.trim()) throw new Failure('invalid_prompt');
   const messages: Message[] = [{ role: 'user', content: prompt }];
   const events: Event[] = [];
@@ -75,7 +74,7 @@ export async function run(model: Model, prompt: string, limit: number): Promise<
   emit({ type: 'turn.started' });
   for (let round = 1; round <= limit; round++) {
     emit({ type: 'model.request', round });
-    const answer = await model.complete(messages);
+    const answer = await model.complete(messages, registry.definitions());
     messages.push(answer);
     const calls = answer.tool_calls ?? [];
     if (calls.length === 0) {
@@ -93,7 +92,7 @@ export async function run(model: Model, prompt: string, limit: number): Promise<
     for (const call of calls) {
       const fields = { round, tool: call.function.name, callId: call.id };
       emit({ type: 'tool.request', ...fields });
-      const result = dispatch(call);
+      const result = registry.dispatch(call);
       emit({ type: 'tool.result', ...fields, ...result });
       messages.push({ role: 'tool', content: result.text, tool_call_id: call.id });
     }

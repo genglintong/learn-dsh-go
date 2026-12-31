@@ -1,4 +1,6 @@
-import { Failure, maxRounds, run, scripted } from './runtime.js';
+import { maxRounds, run, scripted } from './runtime.js';
+import { Failure } from './errors.js';
+import { Registry } from './tools.js';
 
 async function cli(args: string[]): Promise<number> {
   if (args.length !== 2 || args[0] !== 'run') {
@@ -6,7 +8,9 @@ async function cli(args: string[]): Promise<number> {
     return 2;
   }
   try {
-    process.stdout.write(JSON.stringify(await run(scripted, args[1], maxRounds(process.env.DSH_MAX_ROUNDS))) + '\n');
+    const limit = maxRounds(process.env.DSH_MAX_ROUNDS);
+    const registry = new Registry(process.env.DSH_PROFILE);
+    process.stdout.write(JSON.stringify(await run(scripted, registry, args[1], limit)) + '\n');
     return 0;
   } catch (error) {
     process.stderr.write((error instanceof Failure ? error.message : 'internal_error') + '\n');

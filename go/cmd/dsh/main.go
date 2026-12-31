@@ -23,7 +23,12 @@ func cli(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	result, err := harness.Run(context.Background(), harness.Scripted{}, args[1], rounds)
+	registry, err := harness.NewRegistry(os.Getenv("DSH_PROFILE"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	result, err := harness.Run(context.Background(), harness.Scripted{}, registry, args[1], rounds)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

@@ -34,12 +34,12 @@ type Result struct {
 }
 
 type Model interface {
-	Complete(context.Context, []Message) (Message, error)
+	Complete(context.Context, []Message, []ToolDefinition) (Message, error)
 }
 
 type Scripted struct{}
 
-func (Scripted) Complete(_ context.Context, messages []Message) (Message, error) {
+func (Scripted) Complete(_ context.Context, messages []Message, _ []ToolDefinition) (Message, error) {
 	last := messages[len(messages)-1]
 	if last.Role == "tool" {
 		i := len(messages) - 1
@@ -98,7 +98,7 @@ func MaxRounds(value string) (int, error) {
 	return rounds, nil
 }
 
-func Run(ctx context.Context, model Model, prompt string, maxRounds int) (Result, error) {
+func Run(ctx context.Context, model Model, registry Registry, prompt string, maxRounds int) (Result, error) {
 	if strings.TrimSpace(prompt) == "" {
 		return Result{}, Code("invalid_prompt")
 	}
@@ -111,7 +111,7 @@ func Run(ctx context.Context, model Model, prompt string, maxRounds int) (Result
 	emit(Event{Type: "turn.started"})
 	for round := 1; round <= maxRounds; round++ {
 		emit(Event{Type: "model.request", Round: round})
-		answer, err := model.Complete(ctx, messages)
+		answer, err := model.Complete(ctx, messages, registry.Definitions())
 		if err != nil {
 			return Result{}, err
 		}
@@ -129,7 +129,7 @@ func Run(ctx context.Context, model Model, prompt string, maxRounds int) (Result
 		for _, call := range answer.ToolCalls {
 			event := Event{Type: "tool.request", Round: round, Tool: call.Function.Name, CallID: call.ID}
 			emit(event)
-			text, code := dispatch(call)
+			text, code := registry.Dispatch(call)
 			event.Type, event.Text, event.Code = "tool.result", text, code
 			emit(event)
 			messages = append(messages, Message{Role: "tool", Content: text, ToolCallID: call.ID})
