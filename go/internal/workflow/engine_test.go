@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,34 +62,43 @@ func TestWorkflowBusy(t *testing.T) {
 	}
 }
 func TestWorkflowChildDrain(t *testing.T) {
-	cfg := Default()
-	r := order(t, cfg, "return parallel([()=>agent('hold'),()=>agent('stop')])")
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	released := make(chan struct{})
-	var ended []string
-	got := r.Drive(ctx, Hooks{Start: func(ctx context.Context, req Request) (Child, error) {
-		if req.Prompt == "stop" {
-			cancel()
-		}
-		return Child{ID: req.Prompt, Wait: func(ctx context.Context) Report {
-			<-ctx.Done()
-			if req.Prompt == "hold" {
-				close(released)
+	for _, slots := range []int{1, 2} {
+		t.Run(fmt.Sprintf("slots=%d", slots), func(t *testing.T) {
+			cfg := Default()
+			cfg.Parallel = slots
+			r := order(t, cfg, "return parallel([()=>agent('hold'),()=>agent('stop')])")
+			parent, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			var started, ended []string
+			returned := make(chan struct{}, 2)
+			got := r.Drive(parent, Hooks{Start: func(_ context.Context, req Request) (Child, error) {
+				started = append(started, req.Prompt)
+				if req.Prompt == "stop" {
+					cancel()
+				}
+				return Child{ID: req.Prompt, Wait: func(ctx context.Context) Report {
+					// With one slot, stop is queued behind hold and cannot
+					// trigger cancellation. Cancel from the parent instead.
+					if slots == 1 && req.Prompt == "hold" {
+						cancel()
+					}
+					<-ctx.Done()
+					returned <- struct{}{}
+					return Report{}
+				}}, nil
+			}, Event: func(kind string, row map[string]any) {
+				if kind == "agent-end" {
+					ended = append(ended, row["outcome"].(string))
+				}
+			}})
+			// A deadline also stops Drive, but it means the intended trigger failed.
+			if parent.Err() != context.Canceled || got.Reason != "cancelled" {
+				t.Fatalf("cancel = %v, reason = %s, started = %v", parent.Err(), got.Reason, started)
 			}
-			return Report{}
-		}}, nil
-	}, Event: func(kind string, row map[string]any) {
-		if kind == "agent-end" {
-			ended = append(ended, row["outcome"].(string))
-		}
-	}})
-	select {
-	case <-released:
-	default:
-		t.Fatal("child still running")
-	}
-	if got.Reason != "cancelled" || len(ended) != 2 {
-		t.Fatal(got, ended)
+			if !slices.Equal(started, []string{"hold", "stop"}[:slots]) || len(returned) != slots ||
+				!slices.Equal(ended, []string{"cancelled", "cancelled"}[:slots]) {
+				t.Fatalf("started = %v, returned = %d, outcomes = %v", started, len(returned), ended)
+			}
+		})
 	}
 }

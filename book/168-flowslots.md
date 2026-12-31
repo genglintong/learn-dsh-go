@@ -23,6 +23,31 @@ go test -v ./_work -run '^Test168'
 
 [`availableParallelism`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/workflow/workflow-ptc/src/index.ts#L142-L150) 出现在运行开始时。进入 [`acquireSlot`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/workflow/workflow-ptc/src/runtime.ts#L141-L152) 时，拿不到位置的调用把自己的恢复函数排队。[`releaseSlot`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/workflow/workflow-ptc/src/runtime.ts#L154-L159) 从队首唤醒下一位。对初学者来说，可以将恢复函数理解成写着“轮到我时从这一行继续”的便条。
 
+## 谁来叫停正在等待的任务
+
+`hold` 会一直等到收到取消信号。`stop` 只要启动，就会发出这个信号。先假设只有一个位置，按顺序画出两次请求。
+
+1. `hold` 进入 `live`，占满唯一的位置。`stop` 留在 `queue`。
+2. `hold` 收到取消才会退出。`stop` 却要等 `hold` 退出，才能开始执行。就算再等一分钟，这两行状态也不会变。
+3. 让父级在 `hold` 开始等待时取消。此时只有 `hold` 需要收尾。队列里的 `stop` 从未启动，不能替它多记一次结束。
+
+回到 `go` 目录。在[测试](../go/internal/workflow/engine_test.go)中找到 `TestWorkflowChildDrain`，先猜两组各会收到几条 `agent-end`，再运行下面的命令。
+
+```sh
+GOMAXPROCS=3 go test -v -count=1 ./internal/workflow -run '^Test(Deep168Slots|WorkflowChildDrain)$'
+```
+
+| 用例 | 取消从哪里来 | 退出时能核对什么 |
+| --- | --- | --- |
+| `slots=1` | `hold` 进入等待后，测试调用父级的 `cancel` | 只启动 `hold`。一次等待结束，一条 `cancelled` |
+| `slots=2` | `stop` 获得第二个位置，启动时调用 `cancel` | 两次等待都结束，两条 `cancelled`。不依赖结束顺序 |
+
+把命令里的 3 改成 4。自动计算的名额从 1 变成 2，两个取消用例的结果却应保持不变。原因是 [`Config.Slots`](../go/internal/workflow/config.go) 在手动值为 0 时才参考机器，而两个实验各自指定了名额。旧测试依赖默认值，只有一个位置时就卡住了。测试还会核对 `context.Canceled`。如果靠三秒的保护时限才退出，得到的是 `context.DeadlineExceeded`，即使返回的状态同样叫 `cancelled` 也要判失败。
+
+对照上面的原版 `acquireSlot`，找出排队时保存的函数。接着到[第 170 章的原版收尾路径](170-flowlane.md#原版-dsh-怎样安排等待)找 `controller.abort` 和等待中的任务。Go 用 `childWG.Wait()` 等待已启动的孩子，课程 [TS](../ts/workflow.ts) 在 `finally` 里调用 `Promise.allSettled(active.values())`，等每个已经开始的任务返回或报错。这两组取消用例直接运行的是 Go 引擎。
+
+再看一条三端都能观察的证据。打开[工作流契约](../tests/sdk-workflow.mjs)，找 `enforces one concurrent slot`。同时只能接待一个孩子，整轮最多接待两个。把第一个孩子的开始和结束都记为 1，第二个都记为 2。原版 DSH、Go 和 TS 记录的顺序都是 `[1, 1, 2, 2]`。第三个到来时位置明明空着，为什么得到 `AGENT_CAP`？带着这张纸去下一章。
+
 ## 进阶实作　计算当前能容纳的子任务数
 
 ```sh

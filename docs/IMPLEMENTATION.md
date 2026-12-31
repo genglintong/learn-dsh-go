@@ -2,6 +2,12 @@
 
 第一次来从 [Go 主线](../book/README.md) 进入。这里按本次实现、验证方法和历史阶段记录进展。章号是读者的实现顺序，三位课号是可以回查的小实验，教学快照和 SDK 阶段沿用各自编号。历史记录反映当时的验证范围，以本页顶部最新一轮实测为准。
 
+## 取消工作流不能靠还在排队的孩子
+
+- 在 `go` 目录设置 `GOMAXPROCS=3` 重做 `go test -short ./...`，[第 168 章的取消实验](../book/168-flowslots.md#谁来叫停正在等待的任务)卡在第一个任务。旧测试只设计了由第二个任务发起的取消。`GOMAXPROCS` 为 1、2、3 时默认只有一个位置，4、5、6、12 时能启动第二个任务。
+- 保留 `Config.Slots` 与 `Run.Drive` 的行为。修改[测试](../go/internal/workflow/engine_test.go)指定一个和两个位置，分别核对启动名单、等待完成数、终止状态及取消来源。`GOMAXPROCS=3 go test -short -count=10 -timeout=11s ./internal/workflow` 从超时变为通过。七种并行度各复跑五次，另运行 `GOMAXPROCS=3 go test -race -count=20 -run '^TestWorkflowChildDrain$' ./internal/workflow`，均通过。
+- 按[原版项目入口](sources.md#工具目录更新与调用时点)准备固定版本，在仓库根目录执行 `node --test --test-name-pattern='^SDK workflow .* (enforces one concurrent slot|background shares owner capacity|admission resumes the first ready pipeline)' tests/contract.mjs`。原版、Go 和 TS 的单名额与总量上限、后台作业取消、双名额流水线共 9 项通过。这里的后台取消和上面的 Go 子任务回收是两个实验。
+
 ## 交付前先在阅读器里找一遍原版
 
 - 第 37、38、82 章新增的五处链接有行号，原来的小课检查却漏过了普通文字链接。`(cd go && go test -run '^TestReadingGuideKeepsChapterContext$' ./cmd/book)` 发现这些位置拿不到对应章节的导读。现在[源码导读](../book/reading.md)分别解释审批开始、模型选择、锁文件身份、停止请求和进程组清理。
