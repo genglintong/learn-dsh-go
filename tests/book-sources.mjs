@@ -21,17 +21,57 @@ const issues = [];
 const excerpts = new Map();
 const cacheFile = 'book/assets/dsh-excerpts.json';
 let references = 0;
+function sourceLines(file) {
+  if (!files.has(file)) {
+    const text = execFileSync('git', ['-C', repo, 'show', pinned + ':' + file], { encoding: 'utf8' });
+    files.set(file, text.trimEnd().split('\n'));
+  }
+  return files.get(file);
+}
+
+// Index and attribution pages also point at files that have no local excerpt.
+// Check their actual Git object types, including directories without a suffix.
+function checkSourceLinks() {
+  const entries = execFileSync('git', ['-C', repo, 'ls-tree', '-rtz', '--full-tree', pinned],
+    { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const types = new Map([['', 'tree']]);
+  for (const row of entries.split('\0')) {
+    if (row) types.set(row.slice(row.indexOf('\t') + 1), row.split(' ', 2)[1]);
+  }
+  const links = new Set();
+  for (const dir of ['.', 'book', 'docs']) {
+    const docs = readdirSync(dir, { recursive: dir !== '.' }).filter(name => name.endsWith('.md'));
+    for (const name of docs) {
+      const page = dir + '/' + name;
+      const text = readFileSync(page, 'utf8');
+      const re = /\]\(https:\/\/github\.com\/deepseek-ai\/deepseek-harness\/(tree|blob)\/([^/#)]+)(?:\/([^#)]*))?(?:#([^)]+))?\)/g;
+      for (const [href, kind, commit, target = '', fragment] of text.matchAll(re)) {
+        if (links.has(href)) continue;
+        links.add(href);
+        const file = decodeURIComponent(target).replace(/\/$/, '');
+        if (commit !== pinned || types.get(file) !== kind) {
+          issues.push(page + ' → ' + file + ' (check revision and ' + kind + ' path)');
+        }
+        if (!fragment || types.get(file) !== 'blob') continue;
+        const range = /^L(\d+)(?:-L(\d+))?$/.exec(fragment);
+        if (!range) continue;
+        const start = Number(range[1]), end = Number(range[2] ?? range[1]);
+        if (start < 1 || end < start || end > sourceLines(file).length) {
+          issues.push(page + ' → ' + file + '#' + fragment + ' (line range)');
+        }
+      }
+    }
+  }
+  return links.size;
+}
+
 function check(markdown, location, minRefs) {
   const re = /\[`([^`\n]+)`\]\(https:\/\/github\.com\/deepseek-ai\/deepseek-harness\/blob\/([0-9a-f]+)\/((?:packages|vendor\/timer|apps\/cli\/src)\/[\w./-]+)#L(\d+)-L(\d+)\)/g;
   const matches = [...markdown.matchAll(re)];
   assert.ok(matches.length >= minRefs, location);
   for (const [, symbol, commit, file, first, last] of matches) {
     assert.equal(commit, pinned, location);
-    if (!files.has(file)) {
-      const text = execFileSync('git', ['-C', repo, 'show', pinned + ':' + file], { encoding: 'utf8' });
-      files.set(file, text.trimEnd().split('\n'));
-    }
-    const lines = files.get(file);
+    const lines = sourceLines(file);
     const start = Number(first), end = Number(last);
     if (start < 1 || end < start || end > lines.length || !lines.slice(start - 1, end).join('\n').includes(symbol)) {
       issues.push(location + ' → ' + file + ':' + first + '-' + last + ' (' + symbol + ')');
@@ -56,6 +96,8 @@ for (const [unit] of units) {
     check(row, item.slice(0, 3), 1);
   }
 }
+const excerptFiles = files.size;
+const sourceLinks = checkSourceLinks();
 if (issues.length) {
   console.error(issues.join('\n'));
   process.exitCode = 1;
@@ -70,6 +112,7 @@ if (issues.length) {
   assert.ok(readFileSync(cacheFile, 'utf8') === data,
     '书中原版片段与 Git 固定版本不同。核对链接和许可后可追加 --write-excerpts 重建。');
   console.log('已逐字核对本机阅读器的 ' + excerpts.size + ' 段原版源码。');
-  console.log('Go 主线 ' + chapterRefs + ' 处，小课 ' + (references - chapterRefs) + ' 处，涉及 ' + files.size + ' 个原版文件。');
+  console.log('Go 主线 ' + chapterRefs + ' 处，小课 ' + (references - chapterRefs) + ' 处，涉及 ' + excerptFiles + ' 个原版文件。');
+  console.log('另核对全书 ' + sourceLinks + ' 个去重后的原版链接，含目录、文件和源码行号。');
   console.log('已检查固定提交、文件、行区间与符号。行为需要另跑对照实验。');
 }

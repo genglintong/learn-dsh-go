@@ -47,7 +47,7 @@ npm run check:snapshots
 
 维护依赖时，从根目录运行 `npm ls fflate --all` 和 `npm audit`，并在 `go` 目录运行 `go mod verify`、`go mod tidy -diff`。审计会联系 npm 服务。已安装 [govulncheck](https://go.dev/security/vuln/) 时，在 `go` 目录执行 `govulncheck -scan=package ./...`，只需导入包清单时可使用下载的官方数据库。更新后仍须复跑真实文档转换、图像、网络和归档实验，不能只依赖版本检查。
 
-另在新目录复做[第一章](../book/01-ask.md)和[第 05 章](../book/05-policy.md)的两次报价，检查修改的确是自己的练习。打开阅读器，验证章节进度、对照源码和日程输入表。改动引用时[准备原版固定提交](original-dsh.md#复跑的方法)，从根目录运行 `npm run compare:book -- ../original-dsh`。
+另在新目录复做[第一章](../book/01-ask.md)和[第 05 章](../book/05-policy.md)的两次报价，检查修改的确是自己的练习。打开阅读器，验证章节进度、对照源码和日程输入表。改动引用时[准备原版固定提交](original-dsh.md#复跑的方法)，从根目录运行 `npm run compare:book -- ../original-dsh`。它会核对教材与索引中的原版链接。`tree` 对应目录，`blob` 对应文件，行号须落在固定提交的文件内。对照阅读器还会逐字核对摘录及要高亮的符号。
 
 ## 导出独立源码包
 
