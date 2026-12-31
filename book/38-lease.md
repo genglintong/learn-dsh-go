@@ -55,7 +55,7 @@ current, err := os.Lstat(path) // 从目录看，下一个进程会打开谁
 same := os.SameFile(held, current)
 ```
 
-在 [Go 的 verifyLock](../go/internal/filelock/lock.go) 里，第二次检查通过传入的 `inspect` 完成，生产路径传 `os.Lstat`。这让测试能准确控制换名时刻。读 [原版 acquire 的循环](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/session/session-persistence-jsonl/src/lease.ts#L88-L115)，找到对应的 `held.dev`、`current.dev` 和两处 `ino`。再读 [TS 的 acquireSessionLease](../ts/sdk-lock.ts)。
+在 [Go 的 verifyLock](../go/internal/filelock/lock.go) 里，第二次检查通过传入的 `inspect` 完成，生产路径传 `os.Lstat`。这让测试能准确控制换名时刻。在原版的加锁循环中读 [`held.ino`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/session/session-persistence-jsonl/src/lease.ts#L88-L115)，找到对应的 `held.dev`、`current.dev` 和两处 `ino`。再读 [TS 的 acquireSessionLease](../ts/sdk-lock.ts)。
 
 | 观察 | 下一步 | 可检查的结果 |
 | --- | --- | --- |

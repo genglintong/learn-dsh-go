@@ -58,7 +58,7 @@ go test -count=1 -v ./internal/jobs -run '^TestGroupGrace$'
 
 沿 [Go 的 cancel](../go/internal/jobs/registry.go) 找 `r.terminate`，再进入 [finishGroup](../go/internal/jobs/process_unix.go)。POSIX 进程组是让一条命令和它的普通子进程一起接收信号的集合。新作业先建立自己的组。取消时给这个组发 `SIGTERM`，让程序有机会自行结束。向同一组发信号 0 只探测状态。若仍存活到截止点，才发 `SIGKILL`。
 
-原版把 [terminateWithReason](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/subprocess/subprocess-local/src/spawn.ts#L345-L376) 和 [cleanup](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/subprocess/subprocess-local/src/spawn.ts#L417-L429) 分开。第一次确认进程组不在了，就停止升级信号。直接子进程先退出时，保留宽限期。Go 的 `Registry.groups` 和 [TS 的 ProcessGroups](../ts/jobs-groups.ts) 都放在作业表这一层，单个作业结算时不会提前清掉这个观察者。
+原版把 [`terminateWithReason`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/subprocess/subprocess-local/src/spawn.ts#L345-L376) 和 [`cleanup`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/subprocess/subprocess-local/src/spawn.ts#L417-L429) 分开。第一次确认进程组不在了，就停止升级信号。直接子进程先退出时，保留宽限期。Go 的 `Registry.groups` 和 [TS 的 ProcessGroups](../ts/jobs-groups.ts) 都放在作业表这一层，单个作业结算时不会提前清掉这个观察者。
 
 现在从仓库根目录跑真实 macOS 实验。
 

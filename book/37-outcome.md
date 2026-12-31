@@ -73,12 +73,12 @@ node --test --test-name-pattern='SDK interrupted writes ' tests/contract.mjs
 | `waiting` | 有调用，仍在审批，没有结果 | `TOOL_OUTCOME_UNKNOWN`，关联调用开始序号 | 未生成第二份 |
 | `later` | 只有提议 | `TOOL_NOT_STARTED`，没有对应的开始序号 | 未生成第三份 |
 
-**为什么第二笔没有执行写文件，还要报未知？** 顺着原版 [startCall](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/tools/src/batch.ts#L154-L164) 读。先执行 `settlement.start`，才进入 `pipeline.prepare`。审批在后一步。恢复程序只能看日志，不能拿测试者额外知道的“没有点批准”当依据。Go 版在 [writeToolStart](../go/cmd/dsh/sdk_tools.go) 记序号，[repair](../go/cmd/dsh/sdk_recover.go) 补全结果。对照 [TS 的恢复投影](../ts/sdk-recover.ts)找相同的两条分支。
+**为什么第二笔没有执行写文件，还要报未知？** 顺着原版 [`startCall`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/tools/src/batch.ts#L154-L164) 读。先执行 `settlement.start`，才进入 `pipeline.prepare`。审批在后一步。恢复程序只能看日志，不能拿测试者额外知道的“没有点批准”当依据。Go 版在 [writeToolStart](../go/cmd/dsh/sdk_tools.go) 记序号，[repair](../go/cmd/dsh/sdk_recover.go) 补全结果。对照 [TS 的恢复投影](../ts/sdk-recover.ts)找相同的两条分支。
 
 这里有两个容易测错的地方。
 
 1. 宿主在管道里看到了审批请求，JSONL 文件可能还没写到对应行。实验等到磁盘里出现第二个 `tool/call` 的完整行再杀进程。若仅等审批弹出，原版有时只留下第一笔。固定多睡几毫秒也不能证明先后关系。
-2. 新宿主先 `session/resume` 再退出，此时请求总数还是 1，日志已新增一次 `model/selection`。第二次重开后才主动请求 `read`。在[原版模型投影](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent/src/model-selection.ts#L73-L90)和 [Go 的 currentSelection](../go/cmd/dsh/sdk_request_header.go) 找 `pending` 与上次用过的模型。匹配的新请求头才消费选择。最后三次回环请求依次为 Pro、Flash、Flash，第二次能看见按原顺序排列的一成功、两失败。这里验证路由和重放，不评价模型回答的质量。
+2. 新宿主先 `session/resume` 再退出，此时请求总数还是 1，日志已新增一次 `model/selection`。第二次重开后才主动请求 `read`。在原版 [`modelSelectionProjectionDefinition`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent/src/model-selection.ts#L73-L90)和 [Go 的 currentSelection](../go/cmd/dsh/sdk_request_header.go) 找 `pending` 与上次用过的模型。匹配的新请求头才消费选择。最后三次回环请求依次为 Pro、Flash、Flash，第二次能看见按原顺序排列的一成功、两失败。这里验证路由和重放，不评价模型回答的质量。
 
 ## 进阶实作　补结果时不再调用工具
 

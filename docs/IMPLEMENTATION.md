@@ -2,6 +2,11 @@
 
 第一次来从 [Go 主线](../book/README.md) 进入。这里按本次实现、验证方法和历史阶段记录进展。章号是读者的实现顺序，三位课号是可以回查的小实验，教学快照和 SDK 阶段沿用各自编号。历史记录反映当时的验证范围，以本页顶部最新一轮实测为准。
 
+## 交付前先在阅读器里找一遍原版
+
+- 第 37、38、82 章新增的五处链接有行号，原来的小课检查却漏过了普通文字链接。`(cd go && go test -run '^TestReadingGuideKeepsChapterContext$' ./cmd/book)` 发现这些位置拿不到对应章节的导读。现在[源码导读](../book/reading.md)分别解释审批开始、模型选择、锁文件身份、停止请求和进程组清理。
+- 将改过的 `tests/course.mjs` 放回修复前的目录，第 37 章的六处链接只识别到四处，测试如期失败。修复后 `node --test tests/course.mjs tests/privacy-test.mjs` 与上面的 Go 测试通过。按[固定提交](original-dsh.md#复跑的方法)重建摘录，`npm run compare:book -- ../original-dsh` 逐字核验 1,646 段源码。这个数字只衡量阅读材料。
+
 ## macOS 作业取消与权限对照
 
 - [第 82 章](../book/82-handoff.md)新增两种关闭输出的子进程。旧实现提前强停，Go 和 TS 都缺少清理标记。修复后[三端的四组测试](original-dsh.md#主进程退出之后的清理)共 12 项通过。`(cd go && go test -race -count=1 ./internal/jobs ./internal/timer)` 通过。

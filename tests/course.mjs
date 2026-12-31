@@ -173,7 +173,14 @@ test('the Go reading guide and offline excerpts follow the actual chapter links'
   const pattern = /\[`([^`\n]+)`\]\(https:\/\/github\.com\/deepseek-ai\/deepseek-harness\/blob\/([0-9a-f]+)\/((?:packages|vendor\/timer|apps\/cli\/src)\/[\w./-]+#L(\d+)-L(\d+))\)/g;
   for (const path of files) {
     const md = await readFile(path, 'utf8');
-    for (const [match, symbol, sha, key, first, last] of md.matchAll(pattern)) {
+    // Every upstream file link in a chapter becomes a reader target.
+    // A plain-text label would otherwise bypass both the excerpt and guide checks.
+    const references = [...md.matchAll(pattern)];
+    if (path.startsWith('book/')) {
+      const links = md.match(/\]\(https:\/\/github\.com\/deepseek-ai\/deepseek-harness\/blob\//g) ?? [];
+      assert.equal(references.length, links.length, path + ' needs an exact symbol and line range for each DSH file link');
+    }
+    for (const [match, symbol, sha, key, first, last] of references) {
       assert.equal(sha, edition.commit, path);
       assert.ok(edition.excerpts[key]?.includes(symbol), path + ' ' + key);
       assert.equal(edition.excerpts[key].split('\n').length, Number(last) - Number(first) + 1, path);
