@@ -41,6 +41,14 @@ type Scripted struct{}
 
 func (Scripted) Complete(_ context.Context, messages []Message, _ []ToolDefinition) (Message, error) {
 	last := messages[len(messages)-1]
+	if last.Role == "user" && last.Content == "recall" {
+		for i := len(messages) - 2; i >= 0; i-- {
+			if memory, found := strings.CutPrefix(messages[i].Content, "remember "); messages[i].Role == "user" && found {
+				return Message{Role: "assistant", Content: "recall: " + memory}, nil
+			}
+		}
+		return Message{Role: "assistant", Content: "recall: (empty)"}, nil
+	}
 	if last.Role == "tool" {
 		i := len(messages) - 1
 		for i >= 0 && messages[i].Role == "tool" {
@@ -98,11 +106,16 @@ func MaxRounds(value string) (int, error) {
 	return rounds, nil
 }
 
-func Run(ctx context.Context, model Model, registry Registry, prompt string, maxRounds int) (Result, error) {
+type Draft struct {
+	Result
+	Messages []Message
+}
+
+func Run(ctx context.Context, model Model, registry Registry, history []Message, prompt string, maxRounds int) (Draft, error) {
 	if strings.TrimSpace(prompt) == "" {
-		return Result{}, Code("invalid_prompt")
+		return Draft{}, Code("invalid_prompt")
 	}
-	messages := []Message{{Role: "user", Content: prompt}}
+	messages := append(append([]Message(nil), history...), Message{Role: "user", Content: prompt})
 	var events []Event
 	emit := func(event Event) {
 		event.Seq = len(events) + 1
@@ -113,18 +126,18 @@ func Run(ctx context.Context, model Model, registry Registry, prompt string, max
 		emit(Event{Type: "model.request", Round: round})
 		answer, err := model.Complete(ctx, messages, registry.Definitions())
 		if err != nil {
-			return Result{}, err
+			return Draft{}, err
 		}
 		messages = append(messages, answer)
 		if len(answer.ToolCalls) == 0 {
 			emit(Event{Type: "turn.completed"})
-			return Result{Text: answer.Content, Events: events}, nil
+			return Draft{Result{Text: answer.Content, Events: events}, messages[len(history):]}, nil
 		}
 		if round == maxRounds {
 			break
 		}
 		if !validCalls(answer.ToolCalls) {
-			return Result{}, Code("invalid_model_response")
+			return Draft{}, Code("invalid_model_response")
 		}
 		for _, call := range answer.ToolCalls {
 			event := Event{Type: "tool.request", Round: round, Tool: call.Function.Name, CallID: call.ID}
@@ -135,7 +148,7 @@ func Run(ctx context.Context, model Model, registry Registry, prompt string, max
 			messages = append(messages, Message{Role: "tool", Content: text, ToolCallID: call.ID})
 		}
 	}
-	return Result{}, Code("round_limit")
+	return Draft{}, Code("round_limit")
 }
 
 func validCalls(calls []ToolCall) bool {

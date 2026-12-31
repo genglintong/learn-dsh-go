@@ -17,6 +17,7 @@ export type Event = {
   code?: string;
 };
 export type Result = { text: string; events: Event[] };
+export type Draft = Result & { messages: Message[] };
 
 export interface Model {
   complete(messages: readonly Message[], tools: readonly ToolDefinition[]): Promise<Message>;
@@ -33,6 +34,10 @@ function assistantCalls(...calls: ToolCall[]): Message {
 export const scripted: Model = {
   async complete(messages) {
     const last = messages.at(-1)!;
+    if (last.role === 'user' && last.content === 'recall') {
+      const memory = messages.findLast(message => message.role === 'user' && message.content.startsWith('remember '));
+      return { role: 'assistant', content: 'recall: ' + (memory ? memory.content.slice('remember '.length) : '(empty)') };
+    }
     if (last.role === 'tool') {
       let i = messages.length - 1;
       while (i >= 0 && messages[i].role === 'tool') i--;
@@ -65,9 +70,9 @@ export function maxRounds(value: string | undefined): number {
   return rounds;
 }
 
-export async function run(model: Model, registry: Registry, prompt: string, limit: number): Promise<Result> {
+export async function run(model: Model, registry: Registry, history: readonly Message[], prompt: string, limit: number): Promise<Draft> {
   if (!prompt.trim()) throw new Failure('invalid_prompt');
-  const messages: Message[] = [{ role: 'user', content: prompt }];
+  const messages: Message[] = [...history, { role: 'user', content: prompt }];
   const events: Event[] = [];
   const emit = (event: Omit<Event, 'seq'>) => events.push({ seq: events.length + 1, ...event });
 
@@ -79,7 +84,7 @@ export async function run(model: Model, registry: Registry, prompt: string, limi
     const calls = answer.tool_calls ?? [];
     if (calls.length === 0) {
       emit({ type: 'turn.completed' });
-      return { text: answer.content, events };
+      return { text: answer.content, events, messages: messages.slice(history.length) };
     }
     if (round === limit) break;
     const ids = new Set<string>();

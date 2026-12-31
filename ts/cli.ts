@@ -1,16 +1,26 @@
-import { maxRounds, run, scripted } from './runtime.js';
+import { App } from './app.js';
 import { Failure } from './errors.js';
+import { maxRounds, scripted } from './runtime.js';
+import { Journal } from './store.js';
 import { Registry } from './tools.js';
 
+function boot(): App {
+  const limit = maxRounds(process.env.DSH_MAX_ROUNDS);
+  const registry = new Registry(process.env.DSH_PROFILE);
+  const session = process.env.DSH_SESSION || 'demo';
+  const journal = process.env.DSH_STORE ? new Journal(process.env.DSH_STORE) : undefined;
+  return new App(scripted, registry, limit, session, journal);
+}
+
 async function cli(args: string[]): Promise<number> {
-  if (args.length !== 2 || args[0] !== 'run') {
-    process.stderr.write('usage: dsh run <prompt>\n');
+  if (args.length !== 2 || (args[0] !== 'run' && args[0] !== 'replay')) {
+    process.stderr.write('usage: dsh run <prompt> | replay <session>\n');
     return 2;
   }
   try {
-    const limit = maxRounds(process.env.DSH_MAX_ROUNDS);
-    const registry = new Registry(process.env.DSH_PROFILE);
-    process.stdout.write(JSON.stringify(await run(scripted, registry, args[1], limit)) + '\n');
+    const app = boot();
+    const result = args[0] === 'run' ? await app.run(args[1]) : await app.replay(args[1]);
+    process.stdout.write(JSON.stringify(result) + '\n');
     return 0;
   } catch (error) {
     process.stderr.write((error instanceof Failure ? error.message : 'internal_error') + '\n');
