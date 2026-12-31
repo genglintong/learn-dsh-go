@@ -343,6 +343,12 @@ node --test --test-name-pattern='SDK (recovery|family|settlement|lease )' tests/
 | [37 未知结果](../book/37-outcome.md) | 写出初稿，保留到已开始但无结果，加一次人工修改。另模拟调用尚未开始且没有文件 | 3 × 3 检查 `TOOL_OUTCOME_UNKNOWN` 的来源、次序和独立文件读取。三端各验 `TOOL_NOT_STARTED` 没有来源序号 |
 | [38 写权](../book/38-lease.md) | 根会话仍在写时让另一进程尝试恢复，然后结束原写者。库存结果已经入队 | 3 × 3 检查竞争期间日志未变、写者死亡后可接手、锁文件身份稳定、通知交付一次、库存任务没有重派 |
 
+### 在第二笔审批时关掉进程
+
+先做[第 37 章第四节](../book/37-outcome.md#4三张写入申请第二张还在等你点头)。[原版 startCall](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/tools/src/batch.ts#L154-L164) 先记录调用，再检查执行条件。[结果修补](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/session/src/repair.ts#L157-L192) 区分已开始和未开始。再跟 [modelSelectionProjectionDefinition](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent/src/model-selection.ts#L73-L90) 检查下一次模型请求。
+
+[九对交叉恢复](../tests/sdk-interrupted-writes.mjs)由原版发行包、Go、TS 各写一次，分别交给三种接手者。写者进入第二笔审批，确认日志已有开始行后直接强停。接手者恢复后退出，再开一次才读回文件。三方都没有重放写操作，历史里的第二笔是未知，第三笔未开始。还验证了切换到 Flash 后关闭思考时，前一轮的 Pro 请求与工具结果仍按顺序保留。只测固定工具、固定模型与本地回环服务。
+
 ### 把通知的写入时刻提前一行或推迟一行
 
 [第 38 章](../book/38-lease.md)现在有三个独立的检查点。单独复跑时将上面的筛选条件改成 `'SDK (settlement |lease |recovery .*protects a live parent)'`。只需提供前两个原版环境变量。

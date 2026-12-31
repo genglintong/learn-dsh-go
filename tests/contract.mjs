@@ -1,3 +1,4 @@
+import { registerInterruptedWrites } from './sdk-interrupted-writes.mjs';
 import { registerSettlements } from './sdk-settlement.mjs';
 import { registerLeaseCases } from './sdk-lease.mjs';
 import { registerProjectionComponent } from './projection-component.mjs';
@@ -10891,7 +10892,7 @@ async function withProject(t, port, patchText, check, options = {}) {
         ...(fixturePlugins ? { DSH_LESSON_PLUGINS:'1',DSH_LESSON_PROFILE_DIR:join(root,'demo-profile'),DSH_LESSON_PLUGIN_TOOL: fixturePlugins === 'no-tool'?'0':'1' } : {}),
         DSH_LOG_ALLOWED_ORIGINS: allowed(sendLogs), DSH_PACKAGES_ALLOWED_ORIGINS: allowed(sendPackages),
         ...(webOrigin ? { DSH_WEB_ALLOWED_ORIGINS:webOrigin, DSH_WEB_API_ORIGINS:webOrigin,DSH_WEB_SEND_QUESTION:webShare?"1":"0" } : {}), ...(toolProfile ? {DSH_PROFILE:toolProfile} : {}), ...(modelSteps ? {DSH_MAX_ROUNDS:String(modelSteps)} : {}) };
-      async function open(target = port, text = patchText, useController = controller) {
+      async function open(target = port, text = patchText, useController = controller, selection = {}) {
         await writeFile(patch, text + (target[0] === 'Original' && !sendLogs ? '- id: session-log-deepseek\n  disabled: true\n' : ''));
         // Use the same packaged executable as DSH. Go also supports system rg without npm.
         const searchEnv = searchProgram && target[0] !== 'Original' ? { ...config, DSH_RG_PATH: await searchProgram(root) }
@@ -10901,7 +10902,7 @@ async function withProject(t, port, patchText, check, options = {}) {
         const targetEnv = text.includes('spill-local') || text.includes('tool-bash') ? { ...searchEnv, TMPDIR: root, TMP: root, TEMP: root } : searchEnv;
         const sdk = await sdkProcess(target, targetEnv, t, target[0] !== 'Original' && !text.trim() ? [] : ['--patch', patch], undefined, useController ? 'lesson-controller' : 'sdk-minimal');
         try {
-          await sdkOK(sdk, 'initialize', route);
+          await sdkOK(sdk, 'initialize', { ...route, ...selection });
           const events = (id = 'files') => sdkEvents(sdk.frames, id);
           const result = (id = 'files') => events(id).filter(e => e.type === 'tool/result').map(e => e.data);
           async function begin(calls, id = 'files') {
@@ -11265,6 +11266,8 @@ async function projectApproval(root, port, enableShell = true, { matcher = '^(ed
     (enableShell ? '    - id: bash-local\n      name: "@deepseek-ai/dsh-bash-local"\n' : '') +
     '    - id: hooks-claude-code\n      name: ' + JSON.stringify(plugin) + '\n      config: { configPath: ' + JSON.stringify(config) + ' }\n';
 }
+
+registerInterruptedWrites({ projectPorts, withProject, projectApproval, projectWrite, projectRead, v4LogFor, readV4Rows, observedV4, sdkOK, sdkEvents });
 
 for (const port of projectPorts.filter(p => p[0] !== 'Original' || process.env.DSH_TEST_APPROVAL_HOOK)) {
   test('chapter 10 SDK project ' + port[0] + ' gates a patch before commit and gives no permanent grant to later mutations', projectDeadline(port), async t => {

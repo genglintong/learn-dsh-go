@@ -55,6 +55,31 @@ node --test --test-name-pattern='SDK recovery .* checks disk' tests/contract.mjs
 
 这是两次受控的故障重建。运行时负责修复消息和避免自动执行。**主动读回文件是脚本模型的决策**。若换成真实模型，还要观察它收到失败结果后究竟选了什么。
 
+## 4　三张写入申请，第二张还在等你点头
+
+这次保留实际落盘的日志，不剪前缀。脚本模型一次提出三条 `write`。你只批准第一笔，第二次审批弹出后，强制结束测试进程。接手时把模型从 Pro 切到 Flash。先猜一下，第二笔是“未开始”还是“结果未知”？
+
+在仓库根目录，沿用上一节构建的二进制运行下面的实验。
+
+```sh
+node --test --test-name-pattern='SDK interrupted writes ' tests/contract.mjs
+```
+
+打开[审批中断实验](../tests/sdk-interrupted-writes.mjs)，依次找 `approval`、`observedV4`、`restart`、`replay`。默认 Go 和 TS 各当一次写者、各当一次接手者，共四对。按[原版工具检查的配置](../docs/sources.md#工具目录更新与调用时点)设好三个变量后共九对。只在临时目录运行。若测试提示写入没有经过审批，先验证原版 Hook 包能被导入，缺失依赖时应停下检查。
+
+| 模型提议 | 强停前的磁盘证据 | 恢复写什么 | 文件结果 |
+| --- | --- | --- | --- |
+| `saved` | 有调用，有成功结果 | 沿用原结果 | 只有第一份报价，文件身份和两种时间戳都没变 |
+| `waiting` | 有调用，仍在审批，没有结果 | `TOOL_OUTCOME_UNKNOWN`，关联调用开始序号 | 未生成第二份 |
+| `later` | 只有提议 | `TOOL_NOT_STARTED`，没有对应的开始序号 | 未生成第三份 |
+
+**为什么第二笔没有执行写文件，还要报未知？** 顺着原版 [startCall](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/tools/src/batch.ts#L154-L164) 读。先执行 `settlement.start`，才进入 `pipeline.prepare`。审批在后一步。恢复程序只能看日志，不能拿测试者额外知道的“没有点批准”当依据。Go 版在 [writeToolStart](../go/cmd/dsh/sdk_tools.go) 记序号，[repair](../go/cmd/dsh/sdk_recover.go) 补全结果。对照 [TS 的恢复投影](../ts/sdk-recover.ts)找相同的两条分支。
+
+这里有两个容易测错的地方。
+
+1. 宿主在管道里看到了审批请求，JSONL 文件可能还没写到对应行。实验等到磁盘里出现第二个 `tool/call` 的完整行再杀进程。若仅等审批弹出，原版有时只留下第一笔。固定多睡几毫秒也不能证明先后关系。
+2. 新宿主先 `session/resume` 再退出，此时请求总数还是 1，日志已新增一次 `model/selection`。第二次重开后才主动请求 `read`。在[原版模型投影](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent/src/model-selection.ts#L73-L90)和 [Go 的 currentSelection](../go/cmd/dsh/sdk_request_header.go) 找 `pending` 与上次用过的模型。匹配的新请求头才消费选择。最后三次回环请求依次为 Pro、Flash、Flash，第二次能看见按原顺序排列的一成功、两失败。这里验证路由和重放，不评价模型回答的质量。
+
 ## 进阶实作　补结果时不再调用工具
 
 ```sh

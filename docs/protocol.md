@@ -368,7 +368,7 @@ DeepSeek 视觉请求按 14 像素补齐网格，再按每轴三个网格计算�
 
 `initialize` 可传正安全整数 `maxTokens` 及 DeepSeek 推理档位 `off`、`low`、`high`、`max`。未指定时，DeepSeek SDK 路由默认 `high` 和 256000。恢复时取待生效选择，若没有则取最后一次请求实际用过的路由。路由相同且调用方未指定推理档位时，沿用该选择中的显式档位。输出上限按本次初始化和适配器默认重新选择。Messages 请求中 `thinking.type` 和 `output_config.effort` 由实际档位决定。
 
-V4 会话恢复时先补齐被中断的回合。若日志末尾还没有 `session/end-seed`，写入该标记，宿主只看到正常的恢复回执。当前初始化的模型选择有变化时，再持久化并通知 `model/selection`，此时不发模型请求。后来的请求头使用相同的选择后，待生效状态结束。 [恢复与模型选择实验](labs/sdk-parity.md#85-恢复时怎样保存待生效的模型)
+V4 会话恢复时先补齐被中断的回合。[审批中断实验](original-dsh.md#在第二笔审批时关掉进程)将已结束、已开始但缺结果、尚未开始三种调用放在一次回复内，验证两次重开后模型收到的顺序。若日志末尾还没有 `session/end-seed`，写入该标记，宿主只看到正常的恢复回执。当前初始化的模型选择有变化时，再持久化并通知 `model/selection`，此时不发模型请求。后来的请求头使用相同的选择后，待生效状态结束。 [恢复与模型选择实验](labs/sdk-parity.md#85-恢复时怎样保存待生效的模型)
 
 普通请求发出前按需落盘 `request/header`，含 `header.config`、可选的 `adapterDefaults` 及按发送顺序保存的工具 schema。日志首条为 `initial`，恢复后本进程首条为 `resume`，同一进程变更快照为 `change`，相同快照开启新序列为 `series`。新序列与前三种原因同时发生时，头事件携带 `startsSeries: true`。路由及模型容量另由 `request/context` 在变化时记录。图片卸载后的同一步重试、成功摘要替换后的下一次普通请求均新开序列。 [原版对照与复跑](labs/sdk-parity.md#15-请求头生成参数与请求序列)
 

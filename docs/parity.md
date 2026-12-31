@@ -91,6 +91,7 @@
 | [33–35 输入恢复](../book/33-relay.md) | 原版分别停在接收、出队、开步和输入写入，四种前缀再读两次 | [Go 回放](../go/cmd/dsh/sdk_recover.go) · [TS 回放](../ts/sdk-recover.ts) | 出队未开步时整批归还，开步后只承认实存历史。原版批量持久化，课程端回执前写入 |
 | [36 子任务工具与权限](../book/36-worker.md) | 原版实测父读子改、读工具开关、两种自定义预设和全权限预设，另做冷恢复 | [Go 委派](../go/cmd/dsh/sdk_permissions.go) · [TS 委派](../ts/sdk-permissions.ts) | 已读记录分会话。显式覆盖与审批策略有独立事件，未开放全部预设与宿主工具 |
 | [37–38 外部结果和写锁](../book/37-outcome.md) | 已记开始与未记开始的文件写入，另有收到库存通知的父进程与第二位写者 | [Go 进程实验](../go/cmd/dsh/sdk_handoff_test.go) · [TS 写锁](../ts/sdk-native-timeline.ts) | 3 × 3 交接和实际文件核对。只验证表中断点，平台为 macOS。详细范围见[三方交接](original-dsh.md#进程退出时的交接) |
+| [37 审批中断](../book/37-outcome.md#4三张写入申请第二张还在等你点头) | [九种交叉恢复](original-dsh.md#在第二笔审批时关掉进程)保留一个成功、一个结果未知、一个未开始 | [两次重开换模型](../tests/sdk-interrupted-writes.mjs) | 检查第二个调用已落盘后的中断，仅使用脚本模型 |
 | [38 父档收据](../book/38-lease.md) | 固定发行包参与三种停点。原版只认父档可恢复的通知 | [库存写入与两次重开](../tests/sdk-settlement.mjs) · [路径替换](../tests/sdk-lease.mjs) | 21 项通知、9 项竞争和 3 项写锁通过。孩子已完成而父档无记录时不会补发，仍须主动核对外部结果。两端另有锁文件符号链接保护 |
 | [39–41 工具检查](../book/39-verdict.md) | [官方发行包与命令模块](original-dsh.md#命令检查怎样影响工具和回合)在批准后、拒绝后和取消时读取磁盘及 V4，九组互开旧档 | [Go](../go/cmd/dsh/sdk_approval.go) · [TS](../ts/sdk-approval.ts) · [脚本](../tests/contract.mjs)检查模型错误、缺失的元数据、提示块次序与新观察 | 结果日志写失败的分支是两端故障注入和原版源码对照。未实现全部第三方处理器 |
 | [42–44 回合检查](../book/42-propose.md) | 实测启动和恢复，检查期间切目录，一次纠正与拒绝，六种跨端续读，子任务执行中收到启动提示 | [Go](../go/cmd/dsh/sdk_turn_hooks.go) · [TS](../ts/sdk.ts) · [三步写入流程](../go/cmd/dsh/sdk_review_flow_test.go) | 课程保留统一轮数上限。结束后才返回的旧回调由 Go 单独验证。没有跨进程远端子任务的结论 |
