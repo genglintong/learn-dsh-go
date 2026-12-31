@@ -1,6 +1,8 @@
 name: macOS course checks
 
 on:
+  # The existing main commit receives no push when visibility changes.
+  public:
   push:
     branches: [main]
   pull_request:

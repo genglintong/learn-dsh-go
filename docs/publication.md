@@ -66,5 +66,5 @@ unzip -t dist/dsh-lesson-source.zip
 ## 托管平台检查
 
 1. 核对仓库可见性、提交署名、协作者、分支和标签。另查 Issue、PR、讨论、发布附件、Wiki、Pages、部署、工作流日志及产物。先在私有状态完成验收。
-2. `.github/workflows/ci.yml` 仅在公开仓库的主分支推送和面向主分支的 PR 上运行 macOS 检查。任务只有读取源码权限，不持久化检出凭据。私有期间跳过托管任务，本地必须实际验收。
+2. 仓库从私有变成公开时，主分支不会自动收到新的提交。`.github/workflows/ci.yml` 中的 macOS 检查用 [`public` 事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#public)验证已有的主分支提交。之后推送到 `main` 和向 `main` 提交 PR 都会运行检查。任务只有读取源码权限，不持久化检出凭据。私有期间跳过托管任务，本地必须实际验收。
 3. 可见性变更和正式发布需要维护者单独决定。获得授权且平台提供入口后，开启 [GitHub 私密漏洞报告](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/configuring-private-vulnerability-reporting-for-a-repository)，复查匿名访问、首次 CI 与[安全说明](../SECURITY.md)中的联系路径。上述本地命令均不发布代码。
