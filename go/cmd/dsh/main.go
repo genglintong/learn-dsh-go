@@ -49,7 +49,11 @@ func boot() (harness.App, error) {
 	if err != nil {
 		return harness.App{}, err
 	}
-	registry, err := harness.NewRegistry(os.Getenv("DSH_PROFILE"))
+	extensions, err := harness.ConfiguredTools(os.Getenv("DSH_EXTENSIONS"))
+	if err != nil {
+		return harness.App{}, err
+	}
+	registry, err := harness.NewRegistry(os.Getenv("DSH_PROFILE"), extensions...)
 	if err != nil {
 		return harness.App{}, err
 	}

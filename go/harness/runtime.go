@@ -69,10 +69,14 @@ func (Scripted) Complete(_ context.Context, messages []Message, _ []ToolDefiniti
 		return assistantCalls(toolCall("call-1", "catalog_status", "{}")), nil
 	case action == "missing-tool" && !hasArgument:
 		return assistantCalls(toolCall("call-1", "missing", "{}")), nil
-	case (action == "total" || action == "report") && hasArgument:
+	case (action == "total" || action == "report" || action == "label") && hasArgument:
 		var quantity any
 		if parsed, err := strconv.Atoi(argument); err == nil {
 			quantity = parsed
+		}
+		if action == "label" {
+			params, _ := json.Marshal(map[string]any{"id": quantity})
+			return assistantCalls(toolCall("call-1", "catalog_label", string(params))), nil
 		}
 		params, _ := json.Marshal(map[string]any{"quantity": quantity})
 		if action == "report" {

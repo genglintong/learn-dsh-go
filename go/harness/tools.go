@@ -38,15 +38,25 @@ type Registry struct {
 	statusOnly bool
 }
 
-func NewRegistry(profile string) (Registry, error) {
+func NewRegistry(profile string, extensions ...Tool) (Registry, error) {
+	r := Registry{tools: append(catalogTools(), extensions...)}
 	switch profile {
 	case "", "default":
-		return Registry{tools: catalogTools()}, nil
+
 	case "status-only":
-		return Registry{tools: catalogTools(), statusOnly: true}, nil
+		r.statusOnly = true
 	default:
 		return Registry{}, Code("invalid_config")
 	}
+	seen := make(map[string]bool, len(r.tools))
+	for _, tool := range r.tools {
+		name := tool.Definition.Function.Name
+		if seen[name] {
+			return Registry{}, Code("duplicate_tool")
+		}
+		seen[name] = true
+	}
+	return r, nil
 }
 
 func (r Registry) allowed(name string) bool {
@@ -79,16 +89,21 @@ func catalogTools() []Tool {
 		{Definition: definition("catalog_status", "Read the catalog status", nil), Run: func(args map[string]any) (string, bool) {
 			return "catalog:ok", len(args) == 0
 		}},
-		{Definition: definition("catalog_total", "Calculate the total for quantity", map[string]any{
-			"quantity": map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
-		}, "quantity"), Run: func(args map[string]any) (string, bool) {
-			q, ok := args["quantity"].(float64)
-			if !ok || len(args) != 1 || q < 1 || q > 100 || math.Trunc(q) != q {
-				return "", false
-			}
-			return fmt.Sprintf("total:%d", int(q)*7), true
-		}},
+		numberTool("catalog_total", "Calculate the total for quantity", "quantity",
+			func(q int) string { return fmt.Sprintf("total:%d", q*7) }),
 	}
+}
+
+func numberTool(name, description, field string, apply func(int) string) Tool {
+	return Tool{Definition: definition(name, description, map[string]any{
+		field: map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
+	}, field), Run: func(args map[string]any) (string, bool) {
+		n, ok := args[field].(float64)
+		if !ok || len(args) != 1 || n < 1 || n > 100 || math.Trunc(n) != n {
+			return "", false
+		}
+		return apply(int(n)), true
+	}}
 }
 
 func (r Registry) Dispatch(call ToolCall) (string, Code) {

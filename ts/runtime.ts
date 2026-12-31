@@ -50,9 +50,12 @@ export const scripted: Model = {
     const prompt = last.content;
     if (prompt === 'status' || prompt === 'loop') return assistantCalls(toolCall('call-1', 'catalog_status', '{}'));
     if (prompt === 'missing-tool') return assistantCalls(toolCall('call-1', 'missing', '{}'));
-    const match = /^(total|report) ([\s\S]*)$/.exec(prompt);
+    const match = /^(total|report|label) ([\s\S]*)$/.exec(prompt);
     if (match) {
       const quantity = /^[+-]?\d+$/.test(match[2]) ? Number(match[2]) : null;
+      if (match[1] === 'label') {
+        return assistantCalls(toolCall('call-1', 'catalog_label', JSON.stringify({ id: quantity })));
+      }
       const args = JSON.stringify({ quantity });
       if (match[1] === 'report') {
         return assistantCalls(toolCall('call-1', 'catalog_status', '{}'), toolCall('call-2', 'catalog_total', args));

@@ -2,7 +2,7 @@
 
 ## 开始工作
 
-先读 [README](README.md)、主分支的 `docs/lessons/README.md` 和 [实现账本](docs/IMPLEMENTATION.md)。修改协议或架构前读 [运行时契约](docs/protocol.md) 与 主分支的 `docs/sources.md`。
+先读 [README](README.md)、[课程索引](docs/lessons/README.md) 和 [实现账本](docs/IMPLEMENTATION.md)。修改协议或架构前读 [运行时契约](docs/protocol.md) 与 [上游源码索引](docs/sources.md)。
 
 ## 课程规则
 
@@ -22,8 +22,8 @@
 
 | 层 | 命令和范围 |
 | --- | --- |
-| 单章 | `npm run lesson -- 01`，按章节编号替换参数。构建两端并通过真实 CLI 对比本章契约。 |
-| 项目 | `npm ci && npm run verify`，检查 Go 格式和 vet、构建 Go 和 TS、运行 Go 测试及全部课程契约。 |
+| 小课和阶段 | `npm run lesson -- 001` 或 `npm run lesson -- 01`。小课跳到关联阶段，阶段门禁构建两端并通过真实 CLI 对比契约。 |
+| 项目 | `npm ci && npm run verify`，检查 Go 格式和 vet、构建 Go 和 TS、运行 Go 测试、验证 100 小课的编号和本地链接，并运行全部课程契约。 |
 | 上游 | 改动源码索引时打开所固定的 commit 路径，核对路径与符号语义。 |
 | 外部模型 | 环境已有授权凭据且用户允许实际调用时，按 README 单独验证。记录实际服务证据及模拟测试的覆盖范围。 |
 

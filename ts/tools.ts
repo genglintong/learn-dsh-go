@@ -11,7 +11,7 @@ export type ToolDefinition = {
   function: { name: string; description: string; parameters: Record<string, unknown> };
 };
 
-type Tool = { definition: ToolDefinition; run: (args: Record<string, unknown>) => string | undefined };
+export type Tool = { definition: ToolDefinition; run: (args: Record<string, unknown>) => string | undefined };
 
 function definition(name: string, description: string, properties: Record<string, unknown>, required?: string[]): ToolDefinition {
   return { type: 'function', function: {
@@ -24,24 +24,33 @@ const catalogTools: Tool[] = [
     definition: definition('catalog_status', 'Read the catalog status', {}),
     run: args => Object.keys(args).length === 0 ? 'catalog:ok' : undefined,
   },
-  {
-    definition: definition('catalog_total', 'Calculate the total for quantity', {
-      quantity: { type: 'integer', minimum: 1, maximum: 100 },
-    }, ['quantity']),
-    run(args) {
-      const quantity = args.quantity;
-      if (Object.keys(args).length !== 1 || typeof quantity !== 'number' ||
-          !Number.isInteger(quantity) || quantity < 1 || quantity > 100) return undefined;
-      return 'total:' + quantity * 7;
-    },
-  },
+  numberTool('catalog_total', 'Calculate the total for quantity', 'quantity', quantity => 'total:' + quantity * 7),
 ];
 
+export function numberTool(name: string, description: string, field: string, apply: (n: number) => string): Tool {
+  return {
+    definition: definition(name, description, {
+      [field]: { type: 'integer', minimum: 1, maximum: 100 },
+    }, [field]),
+    run(args) {
+      const n = args[field];
+      if (Object.keys(args).length !== 1 || typeof n !== 'number' ||
+          !Number.isInteger(n) || n < 1 || n > 100) return undefined;
+      return apply(n);
+    },
+  };
+}
+
 export class Registry {
-  constructor(private readonly profile = '') {
+  private readonly tools: Tool[];
+
+  constructor(private readonly profile = '', extensions: Tool[] = []) {
     if (profile !== '' && profile !== 'default' && profile !== 'status-only') {
       throw new Failure('invalid_config');
     }
+    this.tools = [...catalogTools, ...extensions];
+    const names = new Set(this.tools.map(tool => tool.definition.function.name));
+    if (names.size !== this.tools.length) throw new Failure('duplicate_tool');
   }
 
   private allowed(name: string): boolean {
@@ -49,12 +58,12 @@ export class Registry {
   }
 
   definitions(): ToolDefinition[] {
-    return catalogTools.map(tool => tool.definition).filter(({ function: { name } }) => this.allowed(name));
+    return this.tools.map(tool => tool.definition).filter(({ function: { name } }) => this.allowed(name));
   }
 
   dispatch(call: ToolCall): { text: string; code?: string } {
     const name = call.function.name;
-    const tool = catalogTools.find(tool => tool.definition.function.name === name);
+    const tool = this.tools.find(tool => tool.definition.function.name === name);
     if (!tool) return { text: 'unknown_tool', code: 'unknown_tool' };
     if (!this.allowed(name)) return { text: 'tool_denied', code: 'tool_denied' };
 

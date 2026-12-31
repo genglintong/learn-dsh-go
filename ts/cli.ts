@@ -1,6 +1,7 @@
 import { App } from './app.js';
 import { DeepSeek } from './deepseek.js';
 import { serve } from './rpc.js';
+import { configuredTools } from './extensions.js';
 import { Failure } from './errors.js';
 import { maxRounds, scripted } from './runtime.js';
 import { Journal } from './store.js';
@@ -8,7 +9,7 @@ import { Registry } from './tools.js';
 
 function boot(): App {
   const limit = maxRounds(process.env.DSH_MAX_ROUNDS);
-  const registry = new Registry(process.env.DSH_PROFILE);
+  const registry = new Registry(process.env.DSH_PROFILE, configuredTools(process.env.DSH_EXTENSIONS));
   const session = process.env.DSH_SESSION || 'demo';
   const journal = process.env.DSH_STORE ? new Journal(process.env.DSH_STORE) : undefined;
   let model = scripted;
