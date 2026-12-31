@@ -2,6 +2,12 @@
 
 第一次来从 [Go 主线](../book/README.md) 进入。这里按本次实现、验证方法和历史阶段记录进展。章号是读者的实现顺序，三位课号是可以回查的小实验，教学快照和 SDK 阶段沿用各自编号。历史记录反映当时的验证范围，以本页顶部最新一轮实测为准。
 
+## 日程收据与会话空闲
+
+- [收银台重开](labs/calendar.md#6提醒已送到下一分钟能再送吗)先复现 Go 和 TS 过早创建下一次消息的失败。现在恢复旧提醒沿用原 ID，等待整个会话空闲。用空白临时主目录和真实 SDK 的 Zstd 日志复跑。无收据的独立停机点保留原版行为，观察到同一到期点的两个请求。
+- `(cd go && go test -race -count=1 ./internal/schedule ./cmd/dsh -run 'Test(RecoverReminderBatch|ReminderReadmission|DeliveryWaitsForInboxNotModel|FailedDeliveryCanBeRetriedByOneWriter)')` 通过。分别检查失败重试、同批等待和消息身份。两门课程运行时另测同 ID 改写正文的拒绝路径。
+- 开启[原版项目入口](sources.md)后跑 `node --test --test-name-pattern='checks the last reminder before the next occurrence|^DSH calendar |DSH sdk .*(due reminder|persists schedules|calendar)' tests/contract.mjs`，33 项通过，含三端各四个停机点。恢复请求和模型到达可以交叠，测试允许先到的模型通过检查，不要求恢复 RPC 先返回。`node --test tests/course.mjs` 9 项通过，`npm run compare:book` 核对 1641 段源码与 2253 个上游链接。
+
 ## macOS 上的恢复、写权和交接
 
 - [第 38 章](../book/38-lease.md)将子档结束、父档入队、模型消费拆成三步。`go test -count=1 -v ./cmd/dsh -run '^TestRelayRecovery$'` 先重做旧实验，再用[三方实验](original-dsh.md#进程退出时的交接)观察两次重开。原版、Go 与 TS 对父档入队前的缺口行为一致。实测 21 项通知与 9 项旧写者竞争。

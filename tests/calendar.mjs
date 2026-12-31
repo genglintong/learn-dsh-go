@@ -85,10 +85,12 @@ export function registerCalendar() {
           new Map([
             [
               'desk',
-              async (text) => {
-                if (fail) throw Error('closed');
-                visits.push(text);
-                return { messageId: 'accepted-' + visits.length, idle };
+              {
+                async send(text) {
+                  if (fail) throw Error('closed');
+                  visits.push(text);
+                  return { messageId: 'accepted-' + visits.length, idle };
+                },
               },
             ],
           ]),

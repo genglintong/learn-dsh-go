@@ -42,9 +42,9 @@ func (d *Driver) notify(t Task, actor, change string) {
 		}
 	}
 }
-func (d *Driver) Activate(id string, send Inbox, notice func(string)) {
+func (d *Driver) Activate(id string, inbox Inbox, notice func(string)) {
 	d.mu.Lock()
-	d.inboxes[id] = send
+	d.inboxes[id] = inbox
 	d.notices[id] = notice
 	d.mu.Unlock()
 	d.Wake()

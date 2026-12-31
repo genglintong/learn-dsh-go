@@ -34,7 +34,7 @@ func (s *sdkSession) receiveSchedule(ctx context.Context, text string) (schedule
 		return schedule.Delivery{}, err
 	}
 	s.queueAdmittedLocked(message, text)
-	return schedule.Delivery{MessageID: id, Idle: s.idle}, nil
+	return schedule.Delivery{MessageID: id, Idle: s.scheduleIdle(ctx)}, nil
 }
 
 func (s *sdkSession) scheduleNotice(text string) {

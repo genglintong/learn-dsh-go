@@ -18,7 +18,7 @@ P0 先解决可能丢失工作或执行越权操作的问题。P1 让开发者�
 
 | 顺序 | 从什么问题切入 | 下一次交付要拿到的证据 |
 | --- | --- | --- |
-| P0 ① 执行和恢复 | 子任务结束后父级收不到结果，还能继续改代码吗？ | [父子会话交接](#下一次从这里开始)已有实测。接着检查在途工具、超时与取消、重启后的上下文和模型切换、日程重复投递。逐项核对文件内容、调用次数、日志和下一次模型请求。对应 R02–03、R06、M02–07、B01–02、B05、B12、D03。 |
+| P0 ① 执行和恢复 | 子任务结束后父级收不到结果，还能继续改代码吗？ | [父子会话交接](#下一次从这里开始)已有实测。[日程重开](labs/calendar.md#6提醒已送到下一分钟能再送吗)已复现有收据和缺收据的区别。接着检查在途工具、超时与取消、重启后的上下文和模型切换。逐项核对文件内容、调用次数、日志和下一次模型请求。对应 R02–03、R06、M02–07、B01–02、B05、B12、D03。 |
 | P0 ② 权限和进程 | 只批准一次写入，下一条命令能否写到项目外？ | 在 macOS 临时工作区里对照拒绝、批准、审批途中撤销与取消。看实际文件、子进程退出、终端释放和作业状态。区分程序策略与系统隔离。对应 R05、M08–11、B03、B06–07。 |
 | P1 ① 插件和宿主 | 一个最小扩展从何时起能被模型调用？ | 对照原版 Cordis 的依赖装配、作用域、命令、技能、工作流和卸载。安装前、运行中、重启后各查一次目录，并在更新失败时验证旧工具。对应 M01、B04、B08–09、B13、D05。 |
 | P1 ② Web 和日常开发 | 打开工作区后，能否在界面里安全改对一个 Go 函数？ | 从 [ACP 的收据](labs/acp.md) 与 [SDK 交付](labs/sdk-app.md) 接到本机 Web。实际操作选模型、打开项目、流式回答、审批、取消、查看变更与重开，最后用独立 Go 测试验收。补齐 CLI、账号登录、设置与会话查询。对应 B11、D01、D04、A01–02。 |
@@ -30,7 +30,7 @@ P0 先解决可能丢失工作或执行越权操作的问题。P1 让开发者�
 
 [父子会话交接](original-dsh.md#进程退出时的交接)已实测。孩子写完文件、父档还没有收到通知时，三方都不会擅自补发。父档已入队时只锚定一次。另修正了 V4 写者在文件被替换时应有限次重新打开的差异。先从[第 38 章](../book/38-lease.md)复跑，再查[对齐账本](parity.md)。
 
-接着验证在途工具、取消、恢复后选择的模型与日程重复投递。对照原版可见行为时同时核对调用次数、父子日志、文件内容和下一次请求。把已有失败输入和补救动作留给读者。
+[日程重开](labs/calendar.md#6提醒已送到下一分钟能再送吗)发现第一条请求到达时两端都已经提前推进任务表，现已修正。缺收据的独立反例与原版一致。接着验证在途工具、取消、恢复后选择的模型。对照原版可见行为时同时核对调用次数、父子日志、文件内容和下一次请求。把已有失败输入和补救动作留给读者。
 
 ## 两个小实验做到哪里停
 
@@ -137,7 +137,7 @@ npm run compare:book -- "$DSH_UPSTREAM"
 | --- | --- | --- | --- |
 | D01 | `core` `llm` `context` `guard` `compaction` `session` `session-query` `sdk` | 部分 | 对话、重试、恢复、压缩与 SDK 入口先按 M 表查证 |
 | D02 | `fs` `workspace` `storage` `attachment` `shell` `terminal` `subprocess` `sandbox` `spill` | 部分 | 当前项目如何确定，远程工作区和附件如何隔离 |
-| D03 | `subagent` `team` `jobs` `interaction` `plan` `goal` `todo` `workflow` `schedule` | 部分 | [团队](../book/75-teamflag.md)与[子任务](../book/114-depth.md)、[作业](../book/81-jobslot.md)、[命令](../book/137-slashline.md)和[工作流](../book/164-flowinput.md)均有实测。[日程](labs/sdk-app.md#6到期提醒怎样进入会话)已验证七类记录、旧表读取、收件箱投递与回执。跨主机、自动创建目的会话和后台作业重建另验。 |
+| D03 | `subagent` `team` `jobs` `interaction` `plan` `goal` `todo` `workflow` `schedule` | 部分 | [团队](../book/75-teamflag.md)与[子任务](../book/114-depth.md)、[作业](../book/81-jobslot.md)、[命令](../book/137-slashline.md)和[工作流](../book/164-flowinput.md)均有实测。[日程](labs/sdk-app.md#6到期提醒怎样进入会话)已验证七类记录、旧表读取、收件箱投递与回执。[旧提醒恢复](labs/calendar.md#6提醒已送到下一分钟能再送吗)已覆盖两种队列、已消费与缺收据。跨主机、自动创建目的会话和后台作业重建另验。 |
 | D04 | `api` `account` `credentials` `identity` `settings` `telemetry` `feedback` | 部分 | [账号生命周期](../book/215-serviceorigin.md)、凭据引用与反馈导出有实验。未使用个人账号、真实登录网站或线下身份。宿主偏好、遥测和完整应用装配待核对。 |
 | D05 | `bundle` `preset` `boot` `host` `extensions` `ptc-runtime` `skill` `mcp` `connector` `lsp` | 部分 | [MCP](../book/90-rpcpair.md)有标准流、HTTP 和按需加载，[程序运行时](../book/162-ptcstop.md)提供隔离执行和工具绑定。MCP 管理、OAuth、宿主与市场仍待补。连接器和语言服务按[两个小实验](#两个小实验做到哪里停)验收。 |
 | D06 | `client` `acp` `typert` `ssh` `web` `browser-use` `computer-use` `shared-texture` `document` `deliverables` | 部分 | [第 143–151 章](../book/143-viewblocks.md)完成 Web 会话只读下载的两个路由和本机命令。[编辑器协议](labs/acp.md)、[交付与 Office](labs/sdk-app.md)已有客户端和实际文件实验。完整 Web、桌面宿主、浏览器与远程操作仍有缺口。 |

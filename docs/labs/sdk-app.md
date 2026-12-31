@@ -102,6 +102,6 @@ node --test --test-name-pattern='^DSH sdk .*(Office|renders through attachments)
 
 对照原版 [deliverDue](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/schedule/schedule/src/runtime.ts#L263-L329) 和 [TS dispatch](../../ts/schedule.ts)，标出选目标、确认入队与更新任务的位置。回到 [SDK 接收端](../../go/cmd/dsh/sdk_app_tools.go) 找 `receiveSchedule`，再看[三端进程测试](../../tests/applications.mjs)中 `delivers a due reminder` 的重开断言。这条测试经过真实会话收件箱，模型用回环服务。
 
-**还剩一个窗口。** 如果收件箱写入成功后、更新任务表前崩溃，重启可能重复投递。上面的普通重启和两个写者竞争都没有制造这个时点。当前 SDK 只向已加载的已有会话投递。
+**重启时 `held` 已经丢了。** 沿[收据与待处理消息实验](calendar.md#6提醒已送到下一分钟能再送吗)做四次重开。旧消息有收据时，先看收件箱再决定是否唤醒它。若入队后、任务表提交前停机，三端都能重复投递同一个到期点。当前课程 SDK 只向已加载的已有会话投递。
 
 想复算停机两年的补发日期，继续做[收银台重启补发实验](calendar.md)。在阅读器里也能打开实验与输入表。可从 [Go 时间断言](../../go/internal/schedule/contract_test.go)、[Go 调度窗口](../../go/internal/schedule/window.go) 和[原版向量核对程序](../../tests/compare-calendar.mjs)直接追到取值过程。

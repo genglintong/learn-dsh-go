@@ -12485,7 +12485,7 @@ registerChildForkContracts({
 });
 
 registerProjectionComponent();
-registerApplications({ projectPorts, sdkProcess, sdkOK, sdkEvents, sdkPrompt, planSDKEnvironment, withModel });
+registerApplications({ projectPorts, zstdSessionRows, sdkProcess, sdkOK, sdkEvents, sdkPrompt, planSDKEnvironment, withModel });
 registerPluginTool({projectPorts, projectDeadline, withProject, sdkOK});
 
 registerModelHost({nativeCompactionPrompt,nativeCompactionSummary,commandQuery,ports,sdkProcess,sdkOK,sdkEvents,withModel,messagesAnswer,messagesToolCalls,planSDKEnvironment,sdkPrompt});

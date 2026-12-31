@@ -529,7 +529,28 @@ class Session {
       const admission=this.newEvent('agent/inbox/spliced',nextTurnSplice(this.queue.length,0,message));
       await this.append({event:admission},true);
       this.queueAdmitted(message);
-      return {messageId:message.id,idle:this.work};
+      return {messageId:message.id,idle:this.wait()};
+    });
+  }
+
+  // A receipt identifies a queued message, not a completed turn. An
+  // already-running agent will drain it. Only wake an idle agent.
+  resumeSchedule(id: string) {
+    return this.withDirectory(async () => {
+      this.route.signal.throwIfAborted();
+      if (this.failure) throw this.failure;
+      const turn = this.queue.findIndex(({ message }) => message.id === id && message.source.kind === 'schedule');
+      const step = this.directory.notices.findIndex(message => message.id === id && message.source.kind === 'schedule');
+      if (turn < 0 && step < 0) return;
+      if (!this.work && !this.maintenance && !this.children.running.size) {
+        const remove = turn >= 0 ? nextTurnSplice(turn, 1) : nextStepSplice(step, 1);
+        await this.append({ event: this.newEvent('agent/inbox/spliced', { ...remove, outcome: 'canceled' }) }, true);
+        const message = turn >= 0 ? this.queue.splice(turn, 1)[0].message : this.directory.notices.splice(step, 1)[0];
+        await this.append({ event: this.newEvent('agent/inbox/spliced', nextTurnSplice(this.queue.length, 0, message)) }, true);
+        this.queueAdmitted(message);
+      }
+      // Return a handle. Awaiting it here would deadlock the session writer.
+      return { idle: this.wait() };
     });
   }
 
@@ -2651,7 +2672,10 @@ class SDKRuntime {
     const opening = Session.open(id, route, this.write, resume, permissionMode)
       .then(session => {
         this.sessions.set(id, session);
-        route.scheduler?.activate(id,text=>session.receiveSchedule(text),text=>session.scheduleNotice(text));
+        route.scheduler?.activate(id, {
+          send: text => session.receiveSchedule(text),
+          resume: messageId => session.resumeSchedule(messageId),
+        }, text => session.scheduleNotice(text));
         return session;
       }).finally(() => this.opening.delete(id));
     this.opening.set(id, opening);

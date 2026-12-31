@@ -166,6 +166,7 @@ class Projection {
   private interrupted?: Job[];
   private readonly byID = new Map<string, Record>();
   private readonly admitted = new Set<string>();
+  private returningSchedule?: UserMessage;
   private lastInput = 0;
   readonly directory;
 
@@ -180,6 +181,7 @@ class Projection {
 
   apply(row: SDKEventRow): void {
     for (const event of rowEvents(row)) {
+      if (event.type !== 'agent/inbox/spliced') this.returningSchedule = undefined;
       if (event === row.user) this.addUser(event.data, row.afterRevision);
       else if (row.event.type === 'compaction/prune' && event.type === 'tool/result') continue; // Validated by the surface fold.
       else this.applyEvent(event);
@@ -380,6 +382,21 @@ class Projection {
     const start = data.start ?? 0;
     const removed = data.removedCount ?? 0;
     if (!Array.isArray(inserted)) return corrupt();
+    // Only the very next tail insertion may reuse an unclaimed schedule
+    // identity. Keep the original value so a changed payload cannot return.
+    const previous = this.returningSchedule;
+    this.returningSchedule = undefined;
+    if (data.outcome === 'canceled' && removed === 1 && !inserted.length &&
+        typeof start === 'number' && Number.isSafeInteger(start) && start >= 0) {
+      if (target === 'next-turn' && this.queue[start]?.message.source.kind === 'schedule') {
+        this.returningSchedule = this.queue.splice(start, 1)[0].message;
+        return;
+      }
+      if (target === 'next-step' && this.directory.notices[start]?.source.kind === 'schedule') {
+        this.returningSchedule = this.directory.notices.splice(start, 1)[0];
+        return;
+      }
+    }
     if (target === 'next-step') return this.spliceNotices(start, removed, inserted, data.outcome === 'canceled');
     if (target !== 'next-turn') return corrupt();
     if (data.outcome === 'canceled') {
@@ -417,7 +434,8 @@ class Projection {
     if (inserted.length !== 1) return corrupt();
     const job = readJob(inserted[0]);
     const { id } = job.message;
-    if (this.admitted.has(id) || start !== this.queue.length || this.interrupted) return corrupt();
+    if ((this.admitted.has(id) && !isDeepStrictEqual(previous, job.message)) ||
+        start !== this.queue.length || this.interrupted) return corrupt();
     this.admitted.add(id);
     this.queue.push(job);
   }

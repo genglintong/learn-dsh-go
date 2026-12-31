@@ -913,3 +913,5 @@ Go 在 `Registry.prepare` 留住首次查到的工具，由 `Current` 读取此�
 `--profile acp` 使用逐行 JSON-RPC。连接先 `initialize`，按会话处理 `session/new`、`session/resume`、`session/prompt` 与 `session/cancel`，通过 `session/update` 回传进度。一项写入需要批准时，由宿主回调 `session/request_permission`。一次许可只属于当前请求。见[编辑器实验](labs/acp.md)。
 
 `--profile sdk` 使用原有 SDK 消息，装配应用工具、时间上下文和按需启用的文档操作。[交付实验](labs/sdk-app.md)区分 `present` 事件和真实文件。`schedule_create` 接收两行 RRULE，`schedule_list`、`schedule_view`、`schedule_edit` 通过宿主任务表操作。`expectedUpdatedAt` 不一致时返回 `schedule_conflict`。V2 接受 V1 行，当前 SDK 支持已加载的现有会话。到期提醒写入下一回合，外部修改说明排到下一步。见[时钟与任务](labs/sdk-app.md#6到期提醒怎样进入会话)。
+
+[恢复日程](labs/calendar.md#6提醒已送到下一分钟能再送吗)时，最近回执和收件箱使用 `(targetSessionId, messageId)` 关联。旧消息仍排队时，空闲目标用 `agent/inbox/spliced` 取消旧位置，再把原消息放到 `next-turn` 末尾，不新增收据。同批任务等到整个会话空闲再扫描。若任务表没有写入上次回执，收件箱本身无法阻止同一个到期点再次入队。

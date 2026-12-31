@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"dsh-lesson/harness"
+	"dsh-lesson/internal/schedule"
 )
 
 var sdkUserID = regexp.MustCompile(`^(?:msg-[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$`)
@@ -77,13 +78,14 @@ type sdkOpenTurn struct {
 }
 
 type sdkProjection struct {
-	session     *sdkSession
-	byID        map[string]harness.Record
-	admitted    map[string]bool
-	revision    int
-	lastInput   int
-	open        sdkOpenTurn
-	interrupted sdkClaimBatch
+	session           *sdkSession
+	byID              map[string]harness.Record
+	admitted          map[string]bool
+	returningSchedule *sdkUserMessage
+	revision          int
+	lastInput         int
+	open              sdkOpenTurn
+	interrupted       sdkClaimBatch
 }
 
 func (r *sdkRuntime) openSession(id string, resume bool, permissionMode string) (*sdkSession, error) {
@@ -106,7 +108,7 @@ func (r *sdkRuntime) openWithPreset(id string, resume bool, permissionMode, name
 	}
 	r.sessions[id] = session
 	if r.scheduler != nil {
-		r.scheduler.Activate(id, session.receiveSchedule, session.scheduleNotice)
+		r.scheduler.Activate(id, schedule.Inbox{Send: session.receiveSchedule, Resume: session.resumeSchedule}, session.scheduleNotice)
 	}
 	return session, nil
 }
@@ -160,6 +162,9 @@ func (s *sdkSession) restore(resume bool, permissionMode string) error {
 	}
 	for _, row := range rows {
 		for _, event := range row.events() {
+			if event.Type != "agent/inbox/spliced" {
+				p.returningSchedule = nil
+			}
 			var err error
 			if row.User != nil && event.Seq == row.User.Seq {
 				err = p.addUser(event.Data, *row.AfterRevision)
@@ -456,6 +461,17 @@ func (p *sdkProjection) splice(data json.RawMessage) error {
 	if json.Unmarshal(data, &splice) != nil || splice.Inserted == nil {
 		return harness.Code("session_corrupt")
 	}
+	// remove + followup is the sole exception to admission uniqueness
+	// here. Only the adjacent, byte-equivalent message can re-enter.
+	previous := p.returningSchedule
+	p.returningSchedule = nil
+	if splice.Outcome == "canceled" && splice.RemovedCount == 1 && len(splice.Inserted) == 0 && splice.Start >= 0 {
+		if m, ok := s.scheduleAt(splice.Target, splice.Start); ok {
+			p.returningSchedule = &m
+			s.removeScheduleLocked(splice.Target, splice.Start)
+			return nil
+		}
+	}
 	if splice.Target == "next-step" {
 		return p.spliceNotices(splice)
 	}
@@ -506,7 +522,7 @@ func (p *sdkProjection) splice(data json.RawMessage) error {
 	if !valid {
 		return harness.Code("session_corrupt")
 	}
-	if p.admitted[user.ID] || splice.Start != len(s.queue) || p.interrupted != nil {
+	if (p.admitted[user.ID] && !reflect.DeepEqual(previous, &user)) || splice.Start != len(s.queue) || p.interrupted != nil {
 		return harness.Code("session_corrupt")
 	}
 	p.admitted[user.ID] = true

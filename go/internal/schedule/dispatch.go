@@ -15,7 +15,13 @@ type Delivery struct {
 	MessageID string
 	Idle      <-chan struct{}
 }
-type Inbox func(context.Context, string) (Delivery, error)
+
+// Inbox reports a completion barrier only if the old identity is still
+// pending. Resume never allocates a message or writes a task receipt.
+type Inbox struct {
+	Send   func(context.Context, string) (Delivery, error)
+	Resume func(context.Context, string) (<-chan struct{}, error)
+}
 type reminder struct {
 	ID         string `json:"schedule_id"`
 	Occurrence string `json:"occurrence_at"`
@@ -89,6 +95,23 @@ func (o occurrence) advance(id string, now time.Time) Task {
 	return t
 }
 
+func (i Inbox) resume(ctx context.Context, id string) (<-chan struct{}, error) {
+	if i.Resume == nil {
+		return nil, nil
+	}
+	return i.Resume(ctx, id)
+}
+
+// Several tasks may have shared one reminder. Match both identities: a
+// different Session cannot take a slot by reusing a local message ID.
+func holdReceipt(tasks map[string]Task, last *Receipt, held map[string]<-chan struct{}, idle <-chan struct{}) {
+	for id, t := range tasks {
+		if t.Target.Kind != "new" && t.Last != nil && t.Last.MessageID == last.MessageID && t.Last.SessionID == last.SessionID {
+			held[id] = idle
+		}
+	}
+}
+
 // dispatch runs once for a clock tick or a committed change. A failed
 // destination stays due until the next drive request, without a hot retry.
 func (s Store) dispatch(ctx context.Context, inboxes map[string]Inbox, held map[string]<-chan struct{}, watch func(<-chan struct{})) (time.Time, error) {
@@ -119,7 +142,7 @@ func (s Store) dispatch(ctx context.Context, inboxes map[string]Inbox, held map[
 		for _, id := range keys {
 			t := tasks[id]
 			owner := t.Target.SessionID
-			if t.Status != "active" || t.Target.Kind != "session" || inboxes[owner] == nil {
+			if t.Status != "active" || t.Target.Kind != "session" || inboxes[owner].Send == nil {
 				continue
 			}
 			if held[id] != nil {
@@ -150,6 +173,21 @@ func (s Store) dispatch(ctx context.Context, inboxes map[string]Inbox, held map[
 					arm(at)
 					continue
 				}
+				if held[t.ID()] != nil {
+					continue // Another member of the same old batch just woke it.
+				}
+				if last := t.Last; last != nil {
+					idle, e := inboxes[last.SessionID].resume(ctx, last.MessageID)
+					if e != nil {
+						failure = e
+						continue
+					}
+					if idle != nil {
+						holdReceipt(tasks, last, held, idle)
+						watch(idle)
+						continue
+					}
+				}
 				latest, future, e := resolveRecord(t.Record, now)
 				if e != nil {
 					return nil, e
@@ -159,7 +197,7 @@ func (s Store) dispatch(ctx context.Context, inboxes map[string]Inbox, held map[
 			if len(batch) == 0 {
 				continue
 			}
-			ack, e := inboxes[key.owner](ctx, frame(batch))
+			ack, e := inboxes[key.owner].Send(ctx, frame(batch))
 			if e != nil || ack.MessageID == "" {
 				failure = errors.New("schedule inbox not acknowledged")
 				continue

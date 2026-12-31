@@ -49,7 +49,7 @@ RRULE:FREQ=DAILY;UNTIL=20240304T080000Z
 | 模型还在运行 | 已经占用的任务等会话空闲才有资格再投递 |
 | 另一会话修改或删除任务 | 已加载的相关会话在下一步读到变更说明。单独的说明不会启动一个回合 |
 
-收件箱和任务表是两次写入。若第一次成功、第二次之前进程退出，重启可能重复投递。普通重启成功不能证明这条崩溃路径恰好一次。变更说明的三端对照限同一进程，跨重启是否会展示另验。
+收件箱和任务表是两次写入。若第一次成功、第二次之前进程退出，重启可能重复投递。[第六节](#6提醒已送到下一分钟能再送吗)用日志前缀复现了这个窗口。变更说明的三端对照限同一进程，跨重启是否会展示另验。
 
 ## 5　亲自运行三端对照
 
@@ -61,3 +61,48 @@ node --test --test-name-pattern='^DSH (calendar|sdk .*(calendar|due reminder|per
 ```
 
 第二条在提供 `DSH_TEST_PROJECT_NODE` 和 `DSH_TEST_PROJECT_BIN` 后也会启动原版 CLI。核对[三端调用](../../tests/applications.mjs)里的下一次模型请求和实际写回的 `storages/schedule.json`。模型的 `schedule_create` 使用 RRULE。七种时间类型是宿主记录层的能力。当前 SDK 只投递到已加载的现有会话，未实现由桌面宿主创建新会话的路径。
+
+## 6　提醒已送到，下一分钟能再送吗
+
+你给收银台排了两次核价，分别在 09:00 和 09:01。第一条已经进收件箱，店员还没看，机器就重启了。现在 09:02，你会先发第二条吗？如果只数最后收到几条，旧实现和修复后的实现都会给出 **两条**。要发现差别，得把检查点移到第一条回答之前。
+
+### 第一步　先把三种状态分开
+
+在纸上写一行 `任务 → 最近收据 → 会话中的消息`。收据用 `targetSessionId` 确定会话，用 `messageId` 对应消息。任务表另存下一次到期时间。`held` 是进程内的占用表，重启后为空。收据说明上次送到了，收件箱说明现在还在不在排队。单独看哪一份都无法判断能不能继续。
+
+在仓库根目录运行下面的命令。只需 Go。到 [TestRecoverReminderBatch](../../go/internal/schedule/dispatch_test.go) 把 `close(idle)` 前后的两次断言标出来。
+
+```sh
+(cd go && go test -count=1 -v ./internal/schedule ./cmd/dsh -run '^Test(RecoverReminderBatch|ReminderReadmission)$')
+```
+
+1. 两项核价任务共享一条消息。钟走到 09:01，模拟恢复写入失败。预期仍只有一次发送，任务时间没有推进。
+2. 允许恢复，保持 `idle` 通道未关闭。连续扫描两次，旧消息只唤醒一次，两项任务一起等待。此时还能查表，说明调度器没有拿着表锁等模型。
+3. 关闭通道，表示本轮和它唤起的工作都结束了。再扫描两次，累计发送两次，最新收据属于 09:01。若改成每个任务各唤醒一次，第二步先失败。
+
+### 第二步　把这个条件接进会话
+
+从 [Go 的 dispatch](../../go/internal/schedule/dispatch.go) 找 `inboxes[last.SessionID].resume`。先看原版 [recoverOutstandingExecution](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/schedule/schedule/src/runtime.ts#L342-L379)，再看 [Go 的 resumeSchedule](../../go/cmd/dsh/sdk_schedule_recovery.go) 和 [TS 的 resumeSchedule](../../ts/sdk.ts)。
+
+- 先看下一回合的队列，再查下一步的队列。没有匹配消息，按当前到期点走普通投递。目标已在处理时，只等空闲。
+- 空闲且找到旧提醒时，原版调用 `remove`、`followup`，再 `flush`。移出旧位置会记一条 `outcome: canceled`，随后用同一个消息 ID 在队尾重新入队。这里取消的是原来的排队位置。若看到 `canceled` 就把任务改成结束，下一次核价会消失。
+- [Go 重放](../../go/cmd/dsh/sdk_recover.go)和 [TS 重放](../../ts/sdk-recover.ts)为这对相邻事件保留一次匹配机会。只要内容或来源被换掉，或者试图再放第二份，就拒绝恢复。用 [TestReminderReadmission](../../go/cmd/dsh/sdk_schedule_recovery_test.go) 检查。这个额外校验属于课程实现。
+- 对照 [TS 的 dispatch](../../ts/schedule.ts)，追踪收到 `idle` 后谁来释放同批任务。不要在任务表锁里等待模型，模型也可能用 `schedule_view` 读这张表。
+
+### 第三步　把模型停在检查点
+
+```sh
+npm run build
+node --test --test-name-pattern='checks the last reminder before the next occurrence' tests/contract.mjs
+```
+
+按上一节设置原版入口后，三份实现跑同一套[实验](../../tests/applications.mjs)。它先在临时目录里创建真实日程，投递一次并关机。只调整已关闭的测试副本，把两分钟移到过去，分别保留下面四种现场。`next-step` 是人为移动排队位置的兼容性输入。模型用回环服务，第一条请求到达后暂停，查任务表和 V4 日志，再放行，最后重开一次。
+
+| 关机时留下的状态 | 首次请求停住时查什么 | 放行后手动核对 |
+| --- | --- | --- |
+| `queued` 有收据，待下一回合 | 首条仍是 09:00，重新入队的 ID 与收据相同，任务表没变 | 09:00 和 09:01 各进入模型一次 |
+| `next-step` 有收据，待下一步 | 从下一步移到下一回合，同一 ID | 两个到期点各一次 |
+| `consumed` 有收据，旧消息已消费 | 直接看到 09:01 | 旧的 09:00 不再执行 |
+| `before-receipt` 只排一次，已入队，表里没有收据 | 又产生一个 ID | **同一个到期点出现两次，表里只有一条交付记录** |
+
+修复前，Go 和 TS 在第一行都抢先写了第二张收据，第一条请求本身看起来完全正常。修复后，三方在第一条请求返回之前都没有提前推进。最后一行保留了两次独立写入之间的风险。要让真实业务里的扣款或发货防重，可以让业务端用 `任务 ID + 到期点` 识别重复操作，不能拿每次都会新建的消息 ID 当唯一依据。这里仅用核价文本观察现象，没有执行这类外部操作。

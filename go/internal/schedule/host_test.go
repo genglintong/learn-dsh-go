@@ -144,7 +144,7 @@ func TestMixedCalendarAdmission(t *testing.T) {
 		heads = append(heads, head)
 		return Delivery{MessageID: fmt.Sprintf("accepted-%d", len(heads))}, nil
 	}
-	_, err := s.dispatch(t.Context(), map[string]Inbox{"desk": inbox}, map[string]<-chan struct{}{}, func(<-chan struct{}) {})
+	_, err := s.dispatch(t.Context(), map[string]Inbox{"desk": {Send: inbox}}, map[string]<-chan struct{}{}, func(<-chan struct{}) {})
 	if err != nil || !reflect.DeepEqual(heads, []string{"[SCHEDULE REMINDER]", "[SCHEDULE REMINDER]", "[SCHEDULE REMINDER BATCH]"}) {
 		t.Fatalf("deliveries %v %v", heads, err)
 	}

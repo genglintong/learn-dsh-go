@@ -981,3 +981,9 @@ node --test --test-name-pattern='SDK profile editor |SDK model host ' tests/cont
 | 编辑器只允许写一次收据 | [第 433–442 章](../book/433-acphello.md)中握手、会话、权限与取消的固定源码 | [官方 ACP 客户端连接](labs/acp.md)，确认批准前文件不存在，批准后内容为 36 |
 | 应用加载技能并交付文件 | [第 443–450 章](../book/443-appsection.md)中注册目录、时区、宿主查询与文件交付 | [实验步骤](labs/sdk-app.md)，同时核对模型请求、交付事件、附件与磁盘 |
 | 多次停机后核价 | [固定时间工具](https://github.com/deepseek-ai/deepseek-harness/tree/841f76d3c51966375ebed9b25512ebce4ac02079/packages/util/time/src)及[原版调度器](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/schedule/schedule/src/runtime.ts#L232-L329) | [日程实验](labs/sdk-app.md#6到期提醒怎样进入会话)，比较最近到期时刻、下一次唤醒与收件箱回执 |
+
+### 日程重启时的两种收据
+
+[三端重开实验](labs/calendar.md#6提醒已送到下一分钟能再送吗)从同一到期点追到 V4 日志和下一次请求。先检查原版 [deliverDue](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/schedule/schedule/src/runtime.ts#L266-L282) 如何先过滤，再跟 [recoverOutstandingExecution](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/schedule/schedule/src/runtime.ts#L342-L379) 和 [remove](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/inbox.ts#L245-L250)。同一条消息可能对应多项任务。只要它还在队列，就得把这些任务一起挂到原会话的空闲信号上。
+
+[Go](../go/cmd/dsh/sdk_schedule_recovery.go) 和 [TS](../ts/sdk.ts) 分别用通道和 Promise 表示这个信号。两端从宿主已加载的会话中查找收件箱，原版还能激活未载入的目标和查询归档状态。日志里的移出与重新入队依旧是两个动作。不据此推断它们之间停机也能自行恢复。缺少 `lastDelivery` 时，三端都观察到重复提醒。

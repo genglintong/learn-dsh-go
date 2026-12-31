@@ -8,7 +8,8 @@ import { Writable, Readable } from 'node:stream';
 import { ClientSideConnection, ndJsonStream } from '@agentclientprotocol/sdk';
 import { existsSync } from 'node:fs';
 import { createOfficeFiles, hasRecalculatedFormula } from './office-fixture.mjs';
-import { mkdtemp, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import * as zlib from 'node:zlib';
+import { mkdtemp, mkdir, readFile, readdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -56,7 +57,7 @@ async function bad(sdk, method, params, message, code = -32602) {
 }
 async function until(signal, check) {
   for (;;) {
-    const result = check();
+    const result = await check();
     if (result) return result;
     await delay(10, undefined, { signal });
   }
@@ -1548,6 +1549,123 @@ export function registerApplications(hooks) {
         assert.deepEqual(await snapshot(), task);
         await ok(peer, 'shutdown');
       }
+    );
+    for (const cut of ['queued', 'next-step', 'consumed', 'before-receipt']) scenario(
+      'sdk',
+      'checks the last reminder before the next occurrence ' + cut,
+      async ({ sdk, cwd, invoke, requests, start, home, t, state }) => {
+        const sessionId = 'shop';
+        const pending = cut !== 'consumed', missing = cut === 'before-receipt';
+        const firstDelay = missing ? 4000 : 3000;
+        await ok(sdk, 'initialize', { cwd, ...route });
+        const first = Math.ceil(Date.now() / 1000) * 1000 + firstDelay;
+        const stamp = ms => new Date(ms).toISOString();
+        const compact = ms => stamp(ms).replace(/[-:]/g, '').replace('.000Z', 'Z');
+        const rrule = 'DTSTART:' + compact(first) + '\nRRULE:FREQ=MINUTELY;COUNT=' + (missing ? 1 : 2);
+        const { id, scheduledAt } = (await invoke('schedule_create', {
+          title: 'Inventory', prompt: 'Check the price again', target: 'this_session', rrule,
+        })).json();
+        assert.ok(id, 'expected a recurring reminder');
+        assert.equal(scheduledAt, stamp(first), 'the initial reminder must not skip a slot');
+        const table = join(home, 'storages', 'schedule.json');
+        const task = async () => JSON.parse(await readFile(table, 'utf8')).tables.tasks[id];
+        const uncommitted = missing && await readFile(table, 'utf8');
+        if (missing) assert.equal((await task()).lastDelivery, undefined);
+        await until(t.signal, () => requests.length >= 3);
+        await ok(sdk, 'session/wait', { sessionId });
+        await until(t.signal, async () => (await task()).lastDelivery);
+        await ok(sdk, 'shutdown');
+        await sdk.close();
+
+        // Move just this closed fixture forward two minutes. Keep the exact
+        // receipt and message identity from the real delivery, including the
+        // original framing. The pending cuts end before turn/start.
+        const entry = (await readdir(home, { recursive: true })).find(name =>
+          name.endsWith(join(sessionId, 'session.v4.jsonl.zstd')));
+        assert.ok(entry, 'missing compressed V4 log');
+        const log = join(home, entry);
+        const read = async () => hooks.zstdSessionRows(await readFile(log));
+        const rows = await read();
+        const old = (await task()).lastDelivery;
+        const index = rows.findIndex(e => e.type === 'agent/inbox/spliced' &&
+          e.data.inserted.some(m => m.id === old.messageId));
+        assert.ok(index >= 0);
+        const shift = text => text.replaceAll(compact(first), compact(first - 120000))
+          .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, value => stamp(Date.parse(value) - 120000));
+        if (cut === 'next-step') rows[index].data.target = 'next-step';
+        await writeFile(table, shift(uncommitted || await readFile(table, 'utf8')));
+        const encode = (list, convert = shift) => zlib.zstdCompressSync(convert(list.map(e => JSON.stringify(e)).join('\n') + '\n'),
+          { params: { [zlib.constants.ZSTD_c_checksumFlag]: 1 } });
+        await writeFile(log, Buffer.concat([encode(rows.slice(0, 1)), encode(rows.slice(1, pending ? index + 1 : undefined))]));
+        const before = await task();
+        assert.equal(before.status, 'active');
+        const nextAt = stamp(first - (missing ? 120000 : 60000));
+        assert.equal(before.record.scheduledAt, nextAt);
+        assert.equal(before.lastDelivery?.scheduledAt, missing ? undefined : stamp(first - 120000));
+        const release = Promise.withResolvers();
+        state.answer = async (_b, r) => {
+          await release.promise;
+          if (!r.destroyed) messagesAnswer(r, 'checked');
+        };
+        const peer = await start();
+        try {
+          await ok(peer, 'initialize', { cwd, ...route });
+          // A host can auto-activate the target during startup. Do not
+          // block its model response on the session/resume RPC completing.
+          const restored = ok(peer, 'session/resume', { sessionId });
+          const arrived = until(t.signal, () => requests.length > 3);
+          await Promise.race([arrived, restored.then(() => arrived)]);
+          const occurrence = i => input(requests[i]).find(b => b.text?.includes('reminders_json:'))?.text;
+          assert.ok(occurrence(3)?.includes(stamp(first - (pending ? 120000 : 60000))), 'wrong occurrence woke first');
+          if (pending) {
+            const durable = await read();
+            const splices = durable.slice(index + 1).filter(e => e.type === 'agent/inbox/spliced');
+            const inserted = splices.flatMap(e => e.data.inserted).filter(m => m.source?.kind === 'schedule');
+            assert.deepEqual(inserted.map(m => m.id === old.messageId), [!missing], 'incorrect admission identity');
+            if (!missing) {
+              assert.equal(splices[0].data.outcome, 'canceled');
+              assert.equal(splices[0].data.target, rows[index].data.target);
+              assert.deepEqual(await task(), before, 'a recovered reminder has no new receipt');
+            }
+          }
+          release.resolve();
+          await restored;
+          await until(t.signal, async () => (await task()).status === 'ended' && requests.length >= (pending ? 5 : 4));
+          await ok(peer, 'session/wait', { sessionId });
+          assert.ok(occurrence(pending ? 4 : 3)?.includes(nextAt), 'missing next occurrence');
+          await ok(peer, 'shutdown');
+          await peer.close();
+        } finally { release.resolve(); }
+        const after = await task();
+        assert.notEqual(after.lastDelivery.messageId, old.messageId);
+        assert.deepEqual(after.deliveryHistory.records.map(r => r.scheduledAt), missing ? [nextAt] : [stamp(first - 120000), nextAt]);
+        const anchors = (await read()).filter(e => e.type === 'user/message' && e.data.source?.kind === 'schedule');
+        assert.deepEqual(anchors.map(e => e.data.id), [old.messageId, after.lastDelivery.messageId]);
+        const reopened = await start();
+        await ok(reopened, 'initialize', { cwd, ...route });
+        await ok(reopened, 'session/resume', { sessionId });
+        await ok(reopened, 'session/wait', { sessionId });
+        await ok(reopened, 'shutdown');
+        assert.deepEqual(await task(), after);
+        assert.equal(requests.length, pending ? 5 : 4);
+        if (cut === 'queued' && port[0] !== 'Original') {
+          // The course deliberately validates identity reuse more strictly.
+          await reopened.close();
+          const damaged = await read();
+          const admissions = damaged.flatMap(e => e.type === 'agent/inbox/spliced' ? e.data.inserted : [])
+            .filter(m => m.id === old.messageId);
+          assert.equal(admissions.length, 2);
+          admissions[1].content[0].text = 'A different reminder';
+          await writeFile(log, Buffer.concat([encode(damaged.slice(0, 1), s => s), encode(damaged.slice(1), s => s)]));
+          const invalid = await start();
+          await ok(invalid, 'initialize', { cwd, ...route });
+          const result = await invalid.request('session/resume', { sessionId });
+          assert.ok(result.error, 'reused ID with changed text must fail restoration');
+          await ok(invalid, 'shutdown');
+          assert.equal(requests.length, 5);
+        }
+      },
+      '', { timeout: 30000, skip: !zlib.zstdCompressSync },
     );
     scenario(
       'sdk',

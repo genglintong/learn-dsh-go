@@ -92,7 +92,18 @@ function update(t: Task, args: Fields, now: number) {
 }
 
 export type Ack = { messageId: string; idle?: Promise<void> };
-type Inbox = (text: string) => Promise<Ack>;
+type Inbox = {
+  send(text: string): Promise<Ack>;
+  resume?(messageId: string): Promise<{ idle: Promise<void> } | undefined>;
+};
+
+function watchSlots(held: Set<string>, ids: string[], idle: Promise<void>, wake: () => void) {
+  const release = () => {
+    for (const id of ids) held.delete(id);
+    wake();
+  };
+  void idle.then(release, release);
+}
 type Due = { task: Task; occurrence: number; next?: number };
 
 function dueAt(t: Task) {
@@ -212,6 +223,29 @@ export class ScheduleStore {
             timer = Math.min(timer, at);
             continue;
           }
+          // A batch has one admission identity, even if only one member is
+          // due now. Reserve its other slots before inspecting the next task.
+          if (held.has(task.record.id)) continue;
+          const last = task.lastDelivery;
+          if (last) {
+            try {
+              const active = await inboxes.get(last.targetSessionId)?.resume?.(last.messageId);
+              if (active) {
+                const slots: string[] = [];
+                for (const [id, member] of tasks) {
+                  if (member.target.kind !== 'new' && member.lastDelivery?.messageId === last.messageId &&
+                      member.lastDelivery.targetSessionId === last.targetSessionId) {
+                    held.add(id);
+                    slots.push(id);
+                  }
+                }
+                watchSlots(held, slots, active.idle, wake);
+                continue;
+              }
+            } catch {
+              continue; // A failed requeue cannot acknowledge a new occurrence.
+            }
+          }
           const { occurrenceAt, nextScheduledAt } = resolveRecord(task.record, now);
           batch.push({
             task,
@@ -224,7 +258,7 @@ export class ScheduleStore {
         // model while holding the domain lock; it can call schedule_view.
         let ack: Ack;
         try {
-          ack = await inboxes.get(owner)!(frame(batch));
+          ack = await inboxes.get(owner)!.send(frame(batch));
         } catch {
           continue;
         }
@@ -243,11 +277,7 @@ export class ScheduleStore {
           }
         } finally {
           if (ack.idle && slots.length) {
-            const release = () => {
-              for (const id of slots) held.delete(id);
-              wake();
-            };
-            void ack.idle.then(release, release);
+            watchSlots(held, slots, ack.idle, wake);
           }
         }
       }
