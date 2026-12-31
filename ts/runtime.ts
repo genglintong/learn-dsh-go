@@ -73,20 +73,28 @@ export function maxRounds(value: string | undefined): number {
   return rounds;
 }
 
-export async function run(model: Model, registry: Registry, history: readonly Message[], prompt: string, limit: number): Promise<Draft> {
+export type Observer = (event: Event) => void | Promise<void>;
+
+export async function run(
+  model: Model, registry: Registry, history: readonly Message[], prompt: string, limit: number, observe?: Observer,
+): Promise<Draft> {
   if (!prompt.trim()) throw new Failure('invalid_prompt');
   const messages: Message[] = [...history, { role: 'user', content: prompt }];
   const events: Event[] = [];
-  const emit = (event: Omit<Event, 'seq'>) => events.push({ seq: events.length + 1, ...event });
+  const emit = async (fields: Omit<Event, 'seq'>): Promise<void> => {
+    const event = { seq: events.length + 1, ...fields };
+    await observe?.({ ...event });
+    events.push(event);
+  };
 
-  emit({ type: 'turn.started' });
+  await emit({ type: 'turn.started' });
   for (let round = 1; round <= limit; round++) {
-    emit({ type: 'model.request', round });
+    await emit({ type: 'model.request', round });
     const answer = await model.complete(messages, registry.definitions());
     messages.push(answer);
     const calls = answer.tool_calls ?? [];
     if (calls.length === 0) {
-      emit({ type: 'turn.completed' });
+      await emit({ type: 'turn.completed' });
       return { text: answer.content, events, messages: messages.slice(history.length) };
     }
     if (round === limit) break;
@@ -99,9 +107,9 @@ export async function run(model: Model, registry: Registry, history: readonly Me
     }
     for (const call of calls) {
       const fields = { round, tool: call.function.name, callId: call.id };
-      emit({ type: 'tool.request', ...fields });
+      await emit({ type: 'tool.request', ...fields });
       const result = registry.dispatch(call);
-      emit({ type: 'tool.result', ...fields, ...result });
+      await emit({ type: 'tool.result', ...fields, ...result });
       messages.push({ role: 'tool', content: result.text, tool_call_id: call.id });
     }
   }

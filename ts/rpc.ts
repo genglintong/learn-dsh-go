@@ -1,8 +1,10 @@
 import { once } from 'node:events';
 import type { App } from './app.js';
+import type { Event, Observer } from './runtime.js';
 import { Failure } from './errors.js';
 
 type ID = string | number | null;
+type Progress = { jsonrpc: '2.0'; method: 'run/event'; params: { requestId: ID; event: Event } };
 type Response = { jsonrpc: '2.0'; id: ID } &
   ({ result: unknown } | { error: { code: number; message: string } });
 
@@ -58,13 +60,19 @@ async function* inputFrames(): AsyncGenerator<Buffer> {
   }
 }
 
+async function write(frame: Response | Progress): Promise<void> {
+  try {
+    if (!process.stdout.write(JSON.stringify(frame) + '\n')) await once(process.stdout, 'drain');
+  } catch {
+    throw new Failure('rpc_output');
+  }
+}
+
 export async function serve(app: App): Promise<void> {
   try {
     for await (const line of inputFrames()) {
       const [response, stop] = await dispatch(line, app);
-      if (response && !process.stdout.write(JSON.stringify(response) + '\n')) {
-        await once(process.stdout, 'drain');
-      }
+      if (response) await write(response);
       if (stop) return;
     }
   } finally {
@@ -95,11 +103,16 @@ async function dispatch(line: Buffer, app: App): Promise<[Response | undefined, 
   let stop = false;
   try {
     switch (value.method) {
-      case 'run':
+      case 'run': {
         if (!object(params) || typeof params.prompt !== 'string' ||
-            (Object.hasOwn(params, 'session') && (typeof params.session !== 'string' || !params.session))) return invalid();
-        result = await app.run(params.prompt, params.session as string | undefined);
+            (Object.hasOwn(params, 'session') && (typeof params.session !== 'string' || !params.session)) ||
+            (Object.hasOwn(params, 'events') && typeof params.events !== 'boolean')) return invalid();
+        const observe: Observer | undefined = id !== undefined && params.events === true
+          ? event => write({ jsonrpc: '2.0', method: 'run/event', params: { requestId: id, event } })
+          : undefined;
+        result = await app.run(params.prompt, params.session as string | undefined, observe);
         break;
+      }
       case 'replay':
         if (!object(params) || typeof params.session !== 'string' || !params.session) return invalid();
         result = await app.replay(params.session);

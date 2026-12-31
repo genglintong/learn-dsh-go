@@ -1,89 +1,162 @@
-# 用 JSON-RPC 驱动另一个进程
+# 把 Harness 变成可驱动的进程
 
-给同一个 App 接第二种入站适配器。让其他语言的进程也能驱动回合和回放。
+[本单元与原版 DSH 的逐步对照](../original-dsh.md#09-用同一组字节跑原版传输层与课程-cli)
 
-从 lesson-05 开始，对照 lesson-06。第 082 课异常字节加练可对照 lesson-07-start。本单元阶段门禁用 `npm run lesson -- 06`。命令中的 `go_dsh` 和 `ts_dsh` 见 [根目录用法](../../README.md#本地运行)。
+前面的 `run` 命令一次取一个 prompt，然后进程退出。假设你在写 IDE 侧的宿主，它需要连续发送请求，收到模型进展，然后关闭进程。这一单元把同一个 App 接到 stdin/stdout，并用两条独立证据验证接口。第一条是同一进程上的 request/response，第二条是模型还没返回时已经到达的通知。
 
-入口为 [Go cmd/dsh/rpc.go](../../go/cmd/dsh/rpc.go)、[TS rpc.ts](../../ts/rpc.ts)。再沿调用查看 [Go harness/app.go](../../go/harness/app.go)、[TS app.ts](../../ts/app.ts)。上游从 [源码索引](../sources.md) 找 SDK transport 与 SDK server。
+## 实现实验
 
-## 081 先启动可持续读行的进程
+在仓库根目录开一个练习工作树。教材在主工作树中查看，练习命令在新工作树执行。
 
-一条请求一行 JSON。运行完一条以后仍可以消费下一行。
+```sh
+git worktree add -b practice-rpc ../dsh-practice-rpc lesson-05
+cd ../dsh-practice-rpc
+npm ci
+npm run lesson -- 06
+```
 
-**动手**　执行 README 的 `printf ... | go_dsh rpc` 示例，再把命令换为 TS。
+起点会退出 2，因为入站适配器还没有 `rpc`。目标快照 `lesson-06` 支持在一条 stdin 流上完成 run 和 shutdown。后续的 `lesson-07-start` 验证坏 UTF-8，第二版的 `lesson-08` 加入运行时通知。阶段 06 只需要 App 的 run/replay，阶段 08 会复用同一 transport。
 
-**验收**　两端给出同一结果与同一请求 ID。
+本单元的参考实现是 [Go RPC](../../go/cmd/dsh/rpc.go)、[TS RPC](../../ts/rpc.ts)、[Go 应用层](../../go/harness/app.go) 和 [TS 应用层](../../ts/app.ts)。官方模块入口集中在 [源码索引](../sources.md)。构建和 shell 函数定义见 [本地运行](../../README.md#本地运行)。先把字节、协议、业务拆成三个调用边界。
 
-## 082 把输入 framing 放在 transport
+```mermaid
+sequenceDiagram
+    participant C as 客户端
+    participant R as stdio transport
+    participant A as App
+    participant M as Model
+    C->>R: 发送一整行 JSON 请求
+    R->>R: 字节成帧、解析、校验参数
+    R->>A: run(prompt, session)
+    A->>M: complete(messages)
+    M-->>A: assistant
+    A-->>R: result 或稳定错误
+    R-->>C: 写回对应 ID
+```
 
-CLI 行边界和业务消息字段是独立层次。
+从实现到绿灯按这三个步骤写。
 
-**动手**　在 Go 找 Scanner，在 TS 找 inputFrames，再找它们把一行交给 dispatch 的位置。用回归里的裸 CR 和坏 UTF-8 复现边界。
+1. **切帧。** 在 Go 先写 `serve` 的 Scanner，设定上限并保留 IO 错误。在 TS 写 `inputFrames`，按 LF 在原始字节上切，每次只交出一帧。CRLF 去掉尾部一个 CR。对一帧做 UTF-8 校验，交给协议处理函数，这样坏编码只影响一帧。
+2. **分派。** 先读 `jsonrpc`、`method` 和 `id`，确认信封有效后再校验参数。调用 `App.Run` 或 `App.Replay`，然后将结果放回原 ID。关机走独立的 `stop` 信号，让输出先完成。
+3. **订阅。** 进第 08 阶段后，将 `events:true` 翻译成 Observer，App 每看到一个稳定的执行事件就写一帧。最终响应仍由 serve 写。对客户端来说，进度与结果是两类带关联键的报文。用挂起响应的回环 provider 证明通知确实即时到达。
 
-**验收**　LF 切帧，CRLF 一并支持。非法 UTF-8 和裸 CR 拼接的两段 JSON 都返回 `-32700`，下一条合法请求仍执行。
+下面的 Go 片段在 `serve` 内，TS 片段在 `serve` 内做同一个状态转移。完整实现还处理帧上限、输出错误和可选通知。
 
-## 083 把 id 原样关联到调用
+```go
+for scanner.Scan() {
+    response, stop := dispatchRPC(ctx, scanner.Bytes(), app, encoder)
+    if response != nil {
+        if err := encoder.Encode(response); err != nil {
+            return harness.Code("rpc_output")
+        }
+    }
+    if stop {
+        return nil
+    }
+}
+```
 
-调用方用 id 配对响应，字符串和数字均要区分类型。
+```ts
+for await (const line of inputFrames()) {
+  const [response, stop] = await dispatch(line, app);
+  if (response) await write(response);
+  if (stop) return;
+}
+```
 
-**动手**　输入 id 为数字 1、字符串 "1" 的两条 run request。
+重跑 `npm run lesson -- 06`。先手工发三条输入，证明一条解析失败之后仍能处理下一条请求。可以把最后的 `go_dsh rpc` 改为 `ts_dsh rpc`。
 
-**验收**　第一个响应 id 是数字，第二个是字符串。
+```sh
+printf '%s\n' \
+  'malformed' \
+  '{"jsonrpc":"2.0","id":7,"method":"run","params":{"prompt":"total 2"}}' \
+  '{"jsonrpc":"2.0","id":8,"method":"shutdown"}' | go_dsh rpc
+```
 
-## 084 识别通知与 null id
+| 输入 | stdout 中的对应证据 |
+| --- | --- |
+| 无法解析的文本 | `id:null`，码为 `-32700` |
+| `run`，ID 为 7 | `id:7`，`result.text` 为 `total:14` |
+| `shutdown`，ID 为 8 | `id:8`，`result:null`，随后进程退出 |
 
-缺失 id 表示通知。显式 null 仍按本课的请求处理。
+## 081 在 EOF 之前处理第一条消息
 
-**动手**　连续输入无 id 的 hello、id 为 null 的 hello、id 为 2 的 shutdown。
+stdio 是持续的传输。只使用 `readAll` 会一直等 EOF。父进程等第一条响应再写第二条，双方都等对方时就会阻塞。逐帧实现让请求和响应交替发生。
 
-**验收**　只有后两条有响应，第一条无 stdout 行。
+**动手**　成品运行 `node --test --test-name-pattern 'live RPC reads one frame' tests/contract.mjs`。查看客户端在等第一条回放期间是否调用过 `child.stdin.end()`。
 
-## 085 把参数错误留在 RPC 层
+**验收**　测试收到回放时管道仍开着，后面还能送出 shutdown。两个进程各自独立验证。
 
-方法参数的形状与运行时失败需要不同错误码。
+## 082 从字节流恢复行
 
-**动手**　对 run 分别传数字 prompt 和空白字符串 prompt。
+UTF-8 字符和读块的边界可以错开。先找 LF，再对完整帧解码，既可正确拼接多字节字符，也能拒绝非法字节。裸 CR 与 CRLF 不同，前者留在同一帧内。
 
-**验收**　数字返回 `-32602`。空白字符串到 App 后返回 `-32000` 及 `invalid_prompt`。
+**动手**　执行 `node --test --test-name-pattern 'malformed UTF-8' tests/contract.mjs`。看 Go 的 `utf8.Valid` 与 TS 的 `TextDecoder` 如何在同一个位置拒绝坏字节。
 
-## 086 解析错误后继续读
+**验收**　坏 UTF-8 和裸 CR 拼接的两段 JSON 都得到 `-32700`，排在后面的 CRLF 请求仍成功。完全坏掉的输入不会触发模型。
 
-一行损坏不应污染后面的合法请求。
+## 083 用 ID 关联请求
 
-**动手**　先送 `malformed` 然后送有效的 run，再发送未知 method。
+ID 的类型会影响配对。客户端可能同时生成字符串 `"1"` 和整数 `1`，编码层如果先转字符串就会丢掉区分。Go 保存原始 JSON，TS 保留 JSON 解析产生的值。
 
-**验收**　依序收到 `-32700`、成功 result、`-32601`，进程持续工作。
+**动手**　在上一段 shell 命令中复制 run 行，令两行的 `id` 分别是 `1` 与 `"1"`。对照 [运行时契约](../protocol.md) 的安全整数范围。
 
-## 087 让 RPC 复用 Session
+**验收**　获得两个文本相同的 result，响应 ID 的 JSON 类型分别为数字和字符串。
 
-回合仍用同一个 App.load 和 App.commit，RPC 不应该实现第二份存储。
+## 084 区分缺省字段和 null
 
-**动手**　启用临时 store，把 run 的 session 设为 rpc-demo，再发送 replay 获取同一 session。
+`Object.hasOwn` 与 Go 的 map 查找都能分辨字段有没有出现。字段值为 null 不能用来替代字段存在性判断，否则 `id:null` 的合法请求可能在客户端一直等待。
 
-**验收**　回放包含 revision 1。换另一个进程用 CLI replay 也能读到。
+**动手**　保留 shutdown，送两条 run。第一条省略 id，第二条使用 `"id":null`。若启用回合存储，还可以在后面 replay。
 
-## 088 用 shutdown 收口
+**验收**　只有第二条收到 run 的响应。启用存储时两条都产生已提交记录，通知的静默只约束通信。
 
-父进程可以主动请求结束。transport 先发响应再退出。
+## 085 选择报错层级
 
-**动手**　从同一 stdin 发送 shutdown 和下一条合法 run。
+JSON 解析回答「字节是不是 JSON」。协议校验回答「消息是不是请求」。run 还要回答「收到的 prompt 是否可以交给模型」。三个检查的返回码能让调用方直接定位错误。
 
-**验收**　shutdown 的请求收到 result null，之后的行没有响应，进程退出 0。
+**动手**　连续传三条 JSON。第一条是数组，第二条的 prompt 是数字，第三条的 prompt 是全空白字符串。
 
-## 089 用两种语言对比实际 wire
+**验收**　三种错误分别为 `-32600`、`-32602`、`-32000`。最后一种的 message 为 `invalid_prompt`，表明已经进入应用调用。
 
-共享测试启动的是二进制和编译后的 Node 进程，可以覆盖入口和序列化。
+## 086 把一帧失败局限在当前请求
 
-**动手**　运行 `npm run lesson -- 06`，在测试中找到 Go、TS 相同与不同的启动参数。
+dispatch 返回一个错误对象供 transport 编码，之后 transport 继续读。如果在 JSON 解析失败时从 serve 返回，调用方会一起丢掉缓冲区里的后续合法请求。
 
-**验收**　协议对象用结构断言比较，测试通过不依赖两边 JSON 字段书写顺序。
+**动手**　运行实验的三行脚本，在合法 run 后再加入一条 `method:"missing"`。把整段 stdin 当成一次批量输入。
 
-## 090 阅读上游 SDK 的进程边界
+**验收**　错误行后仍有 ID 7 的成功结果。未知方法单独返回 `-32601`，关机帧还能收到确认。
 
-上游客户端用 profile 启动完整进程，并接收运行事件。课程只提供请求响应和逻辑回放。
+## 087 让 RPC 复用会话
 
-**动手**　从上游 SDK 包地图进入 server，找到 transport 与推送通知，再对照课程方法。
+session 是应用参数。RPC 做词法与参数类型校验之后，把它交给 App。将盘上读写实现在 transport 会造成 CLI 与 RPC 看到不同的历史。
 
-**验收**　能列出课程三个方法并指出上游可额外观察的 session 事件。
+**动手**　对 RPC 进程设置 `DSH_STORE="$(mktemp -d)"`，发送 `run`，在参数里传 `"session":"rpc-demo"`。然后发送 `replay`，在另一个进程也执行 `replay rpc-demo`，两边使用同一 store。
+
+**验收**　两个入口都能读取 revision 1，消息和文本相同。测试入口是 `node --test --test-name-pattern 'live RPC reads one frame' tests/contract.mjs`。
+
+## 088 关机响应与退出分两步
+
+如果分派函数直接退出进程，就可能来不及写回应。让它返回停止意图以后，transport 能保证已写完响应，然后再停止读取。
+
+**动手**　在 shutdown 后给同一 stdin 再送一条 `id:9` 的合法 run。比较输出行数，并记录退出码。
+
+**验收**　shutdown 的 result 是 null，ID 9 没有响应。进程退出 0，即使发送方已经把这条额外请求写进管道。
+
+## 089 订阅运行时事件
+
+进度的关键证据是它在最终答案前可用。第 08 阶段的 `events:true` 会让 server 发没有自身 id 的 `run/event` 通知，原 ID 在 params 的 requestId 里。默认 run 仍只收到最终响应。
+
+**动手**　在实验 run 的 params 中添加 `"events":true`。记录第一条 progress 及最后一条 run 响应。再从成品执行 `node --test --test-name-pattern 'RPC progress precedes' tests/contract.mjs`。
+
+**验收**　第一条通知是 `seq:1`、`turn.started`。挂起测试在回环 provider 还没发出任何响应时就收到 `model.request`，随后才触发进程中断。
+
+## 090 对照上游 SDK 的 receipt 与流
+
+课程让同一条 RPC 在执行完成后返回 result，并可选地提前发进度。官方 SDK 的 server 对接 agent 活动和 Session 通知，prompt receipt 与后续活动完成属于不同消息。读源码时先找到谁调用 agent，再找谁派发事件和处理等待。
+
+**动手**　沿下面的固定源码定位 server 对 prompt 的 receipt，再找等待方法如何安排回应与已发送通知。把两者标在时序图上，并对照第 089 课。
+
+**验收**　能指出课程的 result 何时返回，上游 prompt receipt 到达时哪些活动可能还在进行，以及为什么这两个信号需要不同调用协议。 [SDK prompt](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/sdk/server/src/server.ts#L387) · [SDK wait](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/sdk/server/src/server.ts#L470) · [运行中的流尝试](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/agent.ts#L460)
 
 [返回课程索引](README.md)

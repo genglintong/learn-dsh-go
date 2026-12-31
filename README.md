@@ -1,6 +1,6 @@
-# lesson-08-start · 在中断前寻找执行证据
+# lesson-08 · 让失败回合也能被查到
 
-这是第 08 阶段的 Go 与 TypeScript 练习快照。检查为什么查询 `attempts` 会退出，再记录失败和已完成的尝试。
+这是第 08 阶段的 Go 与 TypeScript 练习快照。完成第 08 阶段。下一步打开 `lesson-09-start`，尝试 SDK 握手。
 
 在这个工作树的根目录运行。请使用单独的练习目录和合成数据，保留主分支作为教材。建议使用 macOS 和主分支推荐的 Go 与 Node.js 版本。
 
@@ -19,12 +19,14 @@ npm run lesson -- 08
 
 # 从零搭建 DeepSeek Harness
 
-一套给后台开发者的 100 课实作。把模型调用当成一个下游依赖，从一次 CLI 请求开始，逐步实现工具回环、能力装配、磁盘会话、DeepSeek SSE 与进程间 JSON-RPC。每课只讲一个问题，附动手步骤和预期结果。
+一套给后台开发者的 100 课实作。十个单元各自从一个会失败的 Git 检查点开始，给出完整报文、关键状态、Go 与 TS 的实现片段，以及从失败到通过的命令。先把一个 prompt 送进模型，再实现工具回环、能力装配、磁盘会话、DeepSeek SSE 和 stdio JSON-RPC。
 
 Go 和 TypeScript 各自实现完整教学运行时。两端共享 wire contract 和黑盒测试。官方 TypeScript 源码按固定 commit 阅读，课程实现与上游的接口及存储差异见 [源码索引](docs/sources.md)。
 
 - [从第 001 课开始](docs/lessons/01-first-turn.md#001-最小的黑盒入口)
 - [查看全部 100 小课](docs/lessons/README.md)
+- [从我们写出的每一步对照原版 DSH](docs/original-dsh.md)
+- [贯穿实验：挂起、进度、落盘与中断](docs/labs/attempts.md)
 - [查看项目规则和门禁](AGENTS.md)
 
 ## 本地运行
@@ -78,6 +80,17 @@ printf '%s\n' \
 
 替换为 `ts_dsh rpc` 可得到同样的响应。第 1 条响应的 `result.text` 为 `total:14`，第 2 条响应的 `result` 为 `null`。详细格式见 [运行时契约](docs/protocol.md)。
 
+### 观察失败回合
+
+```sh
+dsh_lesson_store="$(mktemp -d)"
+DSH_STORE="$dsh_lesson_store" DSH_AUDIT=1 DSH_MAX_ROUNDS=2 go_dsh run loop
+DSH_STORE="$dsh_lesson_store" ts_dsh attempts demo
+DSH_STORE="$dsh_lesson_store" go_dsh replay demo
+```
+
+第一行 run 以 `round_limit` 失败，TS 仍能读到失败事件链。回放返回空数组。RPC 客户端可在 run 请求传 `"events":true` 实时订阅事件。 [状态约定](docs/protocol.md) · [跨进程中断实验](docs/labs/attempts.md)
+
 ## 源码怎么读
 
 ```mermaid
@@ -85,6 +98,8 @@ flowchart LR
     A[CLI / stdio RPC] --> B[App]
     B --> C[Agent loop]
     B <--> D[Session journal]
+    B --> I[Durable attempt log]
+    B --> J[RPC progress]
     C --> E[Model provider]
     C --> F[Tool registry]
     F --> G[Catalog tools]
@@ -98,6 +113,7 @@ flowchart LR
 | Agent loop、脚本模型 | [runtime.go](go/harness/runtime.go) | [runtime.ts](ts/runtime.ts) |
 | 工具注册及权限 | [tools.go](go/harness/tools.go) | [tools.ts](ts/tools.ts) |
 | App 与会话日志 | [app.go](go/harness/app.go) · [store.go](go/harness/store.go) | [app.ts](ts/app.ts) · [store.ts](ts/store.ts) |
+| 尝试日志及状态查询 | [attempts.go](go/harness/attempts.go) | [attempts.ts](ts/attempts.ts) |
 | HTTP 和 SSE adapter | [deepseek.go](go/harness/deepseek.go) | [deepseek.ts](ts/deepseek.ts) |
 | CLI 与 RPC | [main.go](go/cmd/dsh/main.go) · [rpc.go](go/cmd/dsh/rpc.go) | [cli.ts](ts/cli.ts) · [rpc.ts](ts/rpc.ts) |
 
@@ -105,11 +121,12 @@ flowchart LR
 
 ```sh
 npm run lesson -- 001
-npm run lesson -- 035
+npm run lesson -- 089
+npm run lesson -- 08
 npm run verify
 ```
 
-三位数字选择小课，脚本会输出对应文档路径并运行关联的阶段门禁。两位数字选择实现阶段。完整门禁检查编译、Go 格式与 vet、课程编号和本地链接，以及通过真实子进程执行的共享契约。 [100 课练习顺序](docs/lessons/README.md)
+三位数字选择小课，脚本会输出标题和文件行号，并运行关联用例。两位数字选择实现阶段。原版的离线测试和请求对照命令见 [逐步对照](docs/original-dsh.md#复跑的方法)。完整门禁检查编译、Go 格式与 vet、课程编号和本地链接，以及通过真实子进程执行的共享契约。 [100 课练习顺序](docs/lessons/README.md)
 
 默认门禁不连接模型服务。已在本地环境配置 `DEEPSEEK_API_KEY` 并选择可用的模型 ID 时，可以手工核对真实 API。用脚本模型跑过同一笔任务后，发送合成 prompt 走真实 provider。
 

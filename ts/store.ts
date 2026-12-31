@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { AttemptWriter, attemptIdPattern, inspectAttempts, type Attempt } from './attempts.js';
 import { Failure } from './errors.js';
 import type { Draft } from './runtime.js';
 
-export type Record = Draft & { version: number; revision: number };
+export type Record = Draft & { version: number; revision: number; attemptId?: string };
 
 export function requireSession(session: string): void {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(session)) throw new Failure('invalid_session');
@@ -15,6 +16,8 @@ const isIOCode = (error: unknown, code: string) => (error as NodeJS.ErrnoExcepti
 
 function valid(record: Record | null, revision: number): record is Record {
   if (!record || record.version !== 1 || record.revision !== revision ||
+      (record.attemptId != null && record.attemptId !== '' &&
+       (typeof record.attemptId !== 'string' || !attemptIdPattern.test(record.attemptId))) ||
       typeof record.text !== 'string' || !Array.isArray(record.events) || record.events.length < 2 ||
       !Array.isArray(record.messages) || record.messages.length < 2) return false;
   const first = record.messages[0];
@@ -25,6 +28,16 @@ function valid(record: Record | null, revision: number): record is Record {
 
 export class Journal {
   constructor(private readonly root: string) {}
+
+  async startAttempt(session: string): Promise<AttemptWriter> {
+    requireSession(session);
+    return AttemptWriter.open(join(this.root, '.attempts', session));
+  }
+
+  async inspectAttempts(session: string, records: Record[]): Promise<Attempt[]> {
+    requireSession(session);
+    return inspectAttempts(join(this.root, '.attempts', session), records);
+  }
 
   async load(session: string): Promise<Record[]> {
     requireSession(session);

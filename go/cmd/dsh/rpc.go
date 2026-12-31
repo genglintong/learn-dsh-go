@@ -24,7 +24,7 @@ func serve(ctx context.Context, in io.Reader, out io.Writer, app harness.App) er
 		if len(scanner.Bytes()) > 1<<20 {
 			return harness.Code("rpc_input")
 		}
-		response, stop := dispatchRPC(ctx, scanner.Bytes(), app)
+		response, stop := dispatchRPC(ctx, scanner.Bytes(), app, encoder)
 		if response != nil {
 			if err := encoder.Encode(response); err != nil {
 				return harness.Code("rpc_output")
@@ -40,7 +40,7 @@ func serve(ctx context.Context, in io.Reader, out io.Writer, app harness.App) er
 	return nil
 }
 
-func dispatchRPC(ctx context.Context, line []byte, app harness.App) (map[string]any, bool) {
+func dispatchRPC(ctx context.Context, line []byte, app harness.App, encoder *json.Encoder) (map[string]any, bool) {
 	var value json.RawMessage
 	errorResponse := func(id any, code int, message string) map[string]any {
 		return map[string]any{"jsonrpc": "2.0", "id": id, "error": rpcError{code, message}}
@@ -72,10 +72,22 @@ func dispatchRPC(ctx context.Context, line []byte, app harness.App) (map[string]
 		if _, hasSession := params["session"]; !hasSession {
 			sessionOK = true
 		}
-		if !paramsOK || !promptOK || !sessionOK {
+		stream, eventsOK := optionalBool(params["events"])
+		if !paramsOK || !promptOK || !sessionOK || !eventsOK {
 			wireError = badParams
 		} else {
-			result, err = app.Run(ctx, prompt, session)
+			var observe harness.Observer
+			if stream && hasID {
+				observe = func(event harness.Event) error {
+					frame := map[string]any{"jsonrpc": "2.0", "method": "run/event",
+						"params": map[string]any{"requestId": id, "event": event}}
+					if err := encoder.Encode(frame); err != nil {
+						return harness.Code("rpc_output")
+					}
+					return nil
+				}
+			}
+			result, err = app.RunObserved(ctx, prompt, session, observe)
 		}
 	case "replay":
 		session, sessionOK := nonemptyString(params["session"])
@@ -137,4 +149,15 @@ func validID(raw json.RawMessage) bool {
 	default:
 		return false
 	}
+}
+
+func optionalBool(raw json.RawMessage) (bool, bool) {
+	if raw == nil {
+		return false, true
+	}
+	var value *bool
+	if err := json.Unmarshal(raw, &value); err != nil || value == nil {
+		return false, false
+	}
+	return *value, true
 }

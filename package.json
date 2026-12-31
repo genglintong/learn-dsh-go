@@ -11,7 +11,10 @@
     "build": "npm run build:ts && npm run build:go",
     "lesson": "node tests/lesson.mjs",
     "verify": "npm run build && npm run check:go && node --test tests/course.mjs tests/contract.mjs",
-    "check:go": "cd go && test -z \"$(gofmt -l .)\" && go vet ./... && go test ./..."
+    "check:go": "cd go && test -z \"$(gofmt -l .)\" && go vet ./... && go test ./...",
+    "compare:rpc": "npm run build && node --disable-warning=ExperimentalWarning --experimental-transform-types tests/upstream-rpc.mjs",
+    "compare:upstream": "npm run build && node tests/upstream-offline.mjs",
+    "compare:official": "node tests/official-sdk.mjs"
   },
   "devDependencies": {
     "@types/node": "22.15.3",

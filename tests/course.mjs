@@ -12,6 +12,10 @@ test('all 100 small lessons are ordered and give an action and a checkable resul
     assert.match(content, /\[Go [^\]]+\]/);
     assert.match(content, /\[TS [^\]]+\]/);
     assert.match(content, /\[源码索引\]/);
+    assert.match(content, /本单元与原版 DSH 的逐步对照/);
+    assert.match(content, /```go\n/);
+    assert.match(content, /```ts\n/);
+    assert.match(content, /npm run lesson -- 0[1-8]/);
     const heads = [...content.matchAll(/^## (\d{3}) (.+)$/gm)];
     assert.equal(heads.length, 10, file);
     for (const [i, head] of heads.entries()) {
@@ -33,6 +37,7 @@ function slug(title) {
 test('local course links point to real files and headings', async () => {
   const unitDocs = (await readdir('docs/lessons')).filter(file => file.endsWith('.md'));
   const files = ['README.md', 'AGENTS.md', 'docs/IMPLEMENTATION.md', 'docs/protocol.md', 'docs/sources.md',
+    'docs/original-dsh.md', 'docs/labs/attempts.md',
     ...unitDocs.map(name => `docs/lessons/${name}`)];
   for (const file of files) {
     const content = await readFile(file, 'utf8');
@@ -46,5 +51,16 @@ test('local course links point to real files and headings', async () => {
       const headings = [...doc.matchAll(/^#{1,6} (.+)$/gm)].map(([, title]) => slug(title));
       assert.ok(headings.includes(decodeURIComponent(anchor)), `${file} links to ${href}`);
     }
+  }
+});
+
+test('original DSH comparison follows every course unit at the same upstream commit', async () => {
+  const text = await readFile('docs/original-dsh.md', 'utf8');
+  const sections = [...text.matchAll(/^## (0[1-9]|10) /gm)];
+  assert.equal(sections.length, units.length);
+  for (const [i, section] of sections.entries()) {
+    const body = text.slice(section.index, sections[i + 1]?.index);
+    assert.match(body, new RegExp(`lessons/${units[i][0]}\\.md`));
+    assert.ok((body.match(/github\.com\/deepseek-ai\/deepseek-harness\/blob\/841f76d3c51966375ebed9b25512ebce4ac02079\//g) ?? []).length >= 2);
   }
 });

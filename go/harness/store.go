@@ -14,11 +14,12 @@ var sessionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 var revisionName = regexp.MustCompile(`^[0-9]{8}\.json$`)
 
 type Record struct {
-	Version  int       `json:"version"`
-	Revision int       `json:"revision"`
-	Text     string    `json:"text"`
-	Events   []Event   `json:"events"`
-	Messages []Message `json:"messages"`
+	Version   int       `json:"version"`
+	Revision  int       `json:"revision"`
+	AttemptID string    `json:"attemptId,omitempty"`
+	Text      string    `json:"text"`
+	Events    []Event   `json:"events"`
+	Messages  []Message `json:"messages"`
 }
 
 type Journal struct{ Root string }
@@ -60,7 +61,8 @@ func (j Journal) Load(session string) ([]Record, error) {
 }
 
 func (record Record) valid(revision int) bool {
-	if record.Version != 1 || record.Revision != revision || len(record.Events) < 2 || len(record.Messages) < 2 {
+	if record.Version != 1 || record.Revision != revision ||
+		(record.AttemptID != "" && !attemptID.MatchString(record.AttemptID)) || len(record.Events) < 2 || len(record.Messages) < 2 {
 		return false
 	}
 	first := record.Messages[0]

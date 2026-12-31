@@ -20,14 +20,16 @@ function boot(): App {
       break;
     default: throw new Failure('invalid_config');
   }
-  return new App(model, registry, limit, session, journal);
+  const audit = process.env.DSH_AUDIT || '0';
+  if ((audit !== '0' && audit !== '1') || (audit === '1' && !journal)) throw new Failure('invalid_config');
+  return new App(model, registry, limit, session, journal, audit === '1');
 }
 
 async function cli(args: string[]): Promise<number> {
   const rpc = args.length === 1 && args[0] === 'rpc';
-  const command = args.length === 2 && (args[0] === 'run' || args[0] === 'replay');
+  const command = args.length === 2 && ['run', 'replay', 'attempts'].includes(args[0]);
   if (!rpc && !command) {
-    process.stderr.write('usage: dsh run <prompt> | replay <session> | rpc\n');
+    process.stderr.write('usage: dsh run <prompt> | replay <session> | attempts <session> | rpc\n');
     return 2;
   }
   try {
@@ -36,7 +38,9 @@ async function cli(args: string[]): Promise<number> {
       await serve(app);
       return 0;
     }
-    const result = args[0] === 'run' ? await app.run(args[1]) : await app.replay(args[1]);
+    const [action, value] = args;
+    const result = action === 'run' ? await app.run(value) :
+      action === 'replay' ? await app.replay(value) : await app.attempts(value);
     process.stdout.write(JSON.stringify(result) + '\n');
     return 0;
   } catch (error) {

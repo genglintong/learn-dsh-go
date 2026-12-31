@@ -115,26 +115,44 @@ type Draft struct {
 	Messages []Message
 }
 
+type Observer func(Event) error
+
 func Run(ctx context.Context, model Model, registry Registry, history []Message, prompt string, maxRounds int) (Draft, error) {
+	return runObserved(ctx, model, registry, history, prompt, maxRounds, nil)
+}
+
+func runObserved(ctx context.Context, model Model, registry Registry, history []Message, prompt string, maxRounds int, observe Observer) (Draft, error) {
 	if strings.TrimSpace(prompt) == "" {
 		return Draft{}, Code("invalid_prompt")
 	}
 	messages := append(append([]Message(nil), history...), Message{Role: "user", Content: prompt})
 	var events []Event
-	emit := func(event Event) {
+	emit := func(event Event) error {
 		event.Seq = len(events) + 1
+		if observe != nil {
+			if err := observe(event); err != nil {
+				return err
+			}
+		}
 		events = append(events, event)
+		return nil
 	}
-	emit(Event{Type: "turn.started"})
+	if err := emit(Event{Type: "turn.started"}); err != nil {
+		return Draft{}, err
+	}
 	for round := 1; round <= maxRounds; round++ {
-		emit(Event{Type: "model.request", Round: round})
+		if err := emit(Event{Type: "model.request", Round: round}); err != nil {
+			return Draft{}, err
+		}
 		answer, err := model.Complete(ctx, messages, registry.Definitions())
 		if err != nil {
 			return Draft{}, err
 		}
 		messages = append(messages, answer)
 		if len(answer.ToolCalls) == 0 {
-			emit(Event{Type: "turn.completed"})
+			if err := emit(Event{Type: "turn.completed"}); err != nil {
+				return Draft{}, err
+			}
 			return Draft{Result{Text: answer.Content, Events: events}, messages[len(history):]}, nil
 		}
 		if round == maxRounds {
@@ -145,10 +163,14 @@ func Run(ctx context.Context, model Model, registry Registry, history []Message,
 		}
 		for _, call := range answer.ToolCalls {
 			event := Event{Type: "tool.request", Round: round, Tool: call.Function.Name, CallID: call.ID}
-			emit(event)
+			if err := emit(event); err != nil {
+				return Draft{}, err
+			}
 			text, code := registry.Dispatch(call)
 			event.Type, event.Text, event.Code = "tool.result", text, code
-			emit(event)
+			if err := emit(event); err != nil {
+				return Draft{}, err
+			}
 			messages = append(messages, Message{Role: "tool", Content: text, ToolCallID: call.ID})
 		}
 	}

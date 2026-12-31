@@ -13,9 +13,9 @@ func main() { os.Exit(cli(os.Args[1:])) }
 
 func cli(args []string) int {
 	rpc := len(args) == 1 && args[0] == "rpc"
-	command := len(args) == 2 && (args[0] == "run" || args[0] == "replay")
+	command := len(args) == 2 && (args[0] == "run" || args[0] == "replay" || args[0] == "attempts")
 	if !rpc && !command {
-		fmt.Fprintln(os.Stderr, "usage: dsh run <prompt> | replay <session> | rpc")
+		fmt.Fprintln(os.Stderr, "usage: dsh run <prompt> | replay <session> | attempts <session> | rpc")
 		return 2
 	}
 	app, err := boot()
@@ -34,6 +34,8 @@ func cli(args []string) int {
 		output, err = app.Run(context.Background(), args[1], "")
 	case "replay":
 		output, err = app.Replay(args[1])
+	case "attempts":
+		output, err = app.Attempts(args[1])
 	}
 	if err != nil {
 		return fail(err)
@@ -72,9 +74,13 @@ func boot() (harness.App, error) {
 	default:
 		return harness.App{}, harness.Code("invalid_config")
 	}
+	store, audit := os.Getenv("DSH_STORE"), os.Getenv("DSH_AUDIT")
+	if (audit != "" && audit != "0" && audit != "1") || (audit == "1" && store == "") {
+		return harness.App{}, harness.Code("invalid_config")
+	}
 	return harness.App{
-		Model: model, Registry: registry, Rounds: rounds,
-		Journal: harness.Journal{Root: os.Getenv("DSH_STORE")}, Session: session,
+		Model: model, Registry: registry, Rounds: rounds, Audit: audit == "1",
+		Journal: harness.Journal{Root: store}, Session: session,
 	}, nil
 }
 
