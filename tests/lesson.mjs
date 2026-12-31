@@ -18,10 +18,10 @@ if (/^(0[0-9][0-9]|100)$/.test(selection ?? '') && selection !== '000') {
   console.log(`${lines[index].slice(3)} · ${file}:${index + 1}`);
   if (number === 100) process.exit(launch('npm', ['run', 'verify']));
   pattern = `^chapter ${gate} ` + (focused ?? '');
-} else if (/^0[1-8]$/.test(selection ?? '')) {
+} else if (/^0[1-9]$/.test(selection ?? '')) {
   pattern = `^chapter ${selection} `;
 } else {
-  console.error('Usage: npm run lesson -- 001 (001–100) or -- 01 (stage 01–08)');
+  console.error('Usage: npm run lesson -- 001 (001–100) or -- 01 (stage 01–09)');
   process.exit(2);
 }
 

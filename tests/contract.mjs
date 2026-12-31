@@ -541,3 +541,174 @@ test('chapter 08 a concurrent commit loser remains a failed attempt', deadline, 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+// The pinned official SDK launches a line-JSON transport. Exercise the same
+// process boundary with deterministic HTTP barriers before using the npm SDK.
+async function sdkProcess(port, env, t) {
+  const { createInterface } = await import('node:readline');
+  const { once } = await import('node:events');
+  const [, binary, base] = port;
+  const child = spawn(binary, [...base, '--profile', 'sdk-minimal'], { env: environment(env) });
+  const closed = once(child, 'close');
+  const lines = createInterface({ input: child.stdout });
+  const pending = new Map();
+  const frames = [];
+  const stop = () => child.kill('SIGKILL');
+  t.signal.addEventListener('abort', stop, { once: true });
+  const reading = (async () => {
+    for await (const line of lines) {
+      const frame = JSON.parse(line);
+      frames.push(frame);
+      const receiver = pending.get(frame.id);
+      if (receiver) {
+        pending.delete(frame.id);
+        receiver.resolve(frame);
+      }
+    }
+  })().finally(() => {
+    for (const receiver of pending.values()) receiver.reject(new Error('SDK closed before response'));
+    pending.clear();
+  });
+  reading.catch(() => {});
+  child.stdin.on('error', () => {});
+  child.stderr.resume();
+  let counter = 0;
+  return {
+    frames,
+    request(method, params = {}) {
+      const id = ++counter;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n', error => {
+          if (error) { pending.delete(id); reject(error); }
+        });
+      });
+    },
+    async close() {
+      t.signal.removeEventListener('abort', stop);
+      if (child.exitCode === null && child.signalCode === null) stop();
+      await closed.catch(() => {});
+      lines.close();
+      await reading.catch(() => {});
+    },
+    closed,
+  };
+}
+
+const sdkRoute = root => ({ cwd: root, provider: 'scripted', model: 'fixture' });
+const sdkPrompt = (sessionId, text) => ({ sessionId, contentBlocks: [{ type: 'text', text }] });
+
+function sdkEvents(frames, session) {
+  return frames.filter(frame => frame.method === 'session.event' && frame.params.sessionId === session)
+    .map(frame => frame.params.event);
+}
+
+test('chapter 09 SDK lifecycle resumes committed text across processes', deadline, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-sdk-resume-'));
+  try {
+    for (const port of ports) {
+      const env = { DSH_STORE: join(root, port[0]) };
+      const first = await sdkProcess(port, env, t);
+      try {
+        const setup = await first.request('initialize', sdkRoute(root));
+        assert.deepEqual(setup.result, { serverInfo: { name: 'deepseek-harness-sdk-runtime', version: '0.0.1' } });
+        const missing = await first.request('session/wait', { sessionId: 'absent' });
+        assert.equal(missing.error.code, -32603);
+        const admitted = await first.request('session/query', sdkPrompt('demo', 'remember contract-item'));
+        assert.equal(admitted.result.kind, 'prompt');
+        assert.equal(typeof admitted.result.messageId, 'string');
+        const waited = await first.request('session/wait', { sessionId: 'demo' });
+        assert.deepEqual(waited.result, {});
+        const events = sdkEvents(first.frames, 'demo');
+        assert.ok(events.some(event => event.type === 'agent/inbox/spliced' &&
+          event.data.inserted.some(message => message.id === admitted.result.messageId)));
+        assert.equal(events.findLast(event => event.type === 'turn/end').data.reason.kind, 'completed');
+        assert.deepEqual(await first.request('shutdown').then(frame => frame.result), {});
+        assert.deepEqual(await first.closed, [0, null]);
+      } finally {
+        await first.close();
+      }
+
+      const second = await sdkProcess(port, env, t);
+      try {
+        await second.request('initialize', sdkRoute(root));
+        assert.deepEqual(await second.request('session/resume', { sessionId: 'demo' }).then(frame => frame.result), {});
+        assert.equal(typeof (await second.request('session/prompt', sdkPrompt('demo', 'recall'))).result.messageId, 'string');
+        assert.deepEqual(await second.request('session/wait', { sessionId: 'demo' }).then(frame => frame.result), {});
+        const response = sdkEvents(second.frames, 'demo').findLast(event => event.type === 'assistant/message');
+        assert.equal(response.data.message.content.at(-1).text, 'recall: contract-item');
+        assert.deepEqual(await second.request('shutdown').then(frame => frame.result), {});
+        assert.deepEqual(await second.closed, [0, null]);
+      } finally { await second.close(); }
+    }
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+function messagesAnswer(response, text) {
+  const events = [
+    { type: 'message_start', message: { id: 'fixture', model: 'fixture-model', content: [], usage: { input_tokens: 1 } } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } },
+    { type: 'message_stop' },
+  ];
+  response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+  response.end(events.map(event => 'event: ' + event.type + '\ndata: ' + JSON.stringify(event) + '\n\n').join(''));
+}
+
+test('chapter 09 SDK receipts precede blocked providers and sessions execute independently', deadline, async t => {
+  let held = new Map();
+  const { EventEmitter, once } = await import('node:events');
+  const traffic = new EventEmitter();
+  const root = await mkdtemp(join(tmpdir(), 'dsh-sdk-fifo-'));
+  const signal = t.signal;
+  const hit = async key => {
+    while (!held.has(key)) await once(traffic, 'request', { signal });
+    return held.get(key);
+  };
+  try {
+    await withModel((body, res) => {
+      const text = body.messages.at(-1).content[0].text;
+      held.set(text, res);
+      traffic.emit('request');
+    }, async (env, requests) => {
+      for (const port of ports) {
+        held = new Map();
+        const offset = requests.length;
+        const sdk = await sdkProcess(port, {
+          DSH_STORE: join(root, port[0]), DEEPSEEK_BASE_URL: env.DSH_BASE_URL, DEEPSEEK_API_KEY: 'fixture-only',
+        }, t);
+        try {
+          const init = await sdk.request('initialize', { cwd: root, provider: 'deepseek-official', model: 'fixture-model' });
+          assert.ok(init.result?.serverInfo);
+          const a = await sdk.request('session/prompt', sdkPrompt('a', 'first'));
+          assert.equal(typeof a.result.messageId, 'string');
+          const first = await hit('first');
+          const b = await sdk.request('session/prompt', sdkPrompt('a', 'second'));
+          assert.equal(typeof b.result.messageId, 'string');
+          const pendingA = sdk.request('session/wait', { sessionId: 'a' });
+          const other = await sdk.request('session/query', sdkPrompt('b', 'other'));
+          assert.equal(other.result.kind, 'prompt');
+          const concurrent = await hit('other');
+          assert.ok(!held.has('second'));
+          messagesAnswer(concurrent, 'other finish');
+          assert.deepEqual(await sdk.request('session/wait', { sessionId: 'b' }).then(frame => frame.result), {});
+          assert.ok(!held.has('second'));
+          messagesAnswer(first, 'first finish');
+          const second = await hit('second');
+          messagesAnswer(second, 'second finish');
+          assert.deepEqual((await pendingA).result, {});
+          const events = sdkEvents(sdk.frames, 'a');
+          assert.deepEqual(events.map(event => event.seq), events.map((_, index) => index + 1));
+          assert.deepEqual(events.filter(event => event.type === 'assistant/message').map(event =>
+            event.data.message.content.at(-1).text), ['first finish', 'second finish']);
+          assert.deepEqual(requests.slice(offset).map(request => request.url), Array(3).fill('/v1/messages'));
+          assert.deepEqual(requests.at(-1).body.messages.map(message => message.role), ['user', 'assistant', 'user']);
+          assert.deepEqual(await sdk.request('shutdown').then(frame => frame.result), {});
+          assert.deepEqual(await sdk.closed, [0, null]);
+        } finally { await sdk.close(); }
+      }
+    });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
