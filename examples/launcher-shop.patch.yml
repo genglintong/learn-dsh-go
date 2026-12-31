@@ -1,0 +1,11 @@
+- insert:
+    - id: shop
+      name: cordis:group
+      group: true
+      config:
+        - id: price
+          name: shop-quote
+          config: {unit: 7, old: true}
+    - id: admin
+      name: '@deepseek-ai/dsh-sdk-jsonrpc-server'
+      config: {startupWaitMs: 0}

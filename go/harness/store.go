@@ -14,13 +14,16 @@ var sessionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 var revisionName = regexp.MustCompile(`^[0-9]{8}\.json$`)
 
 type Record struct {
-	Version   int       `json:"version"`
-	Revision  int       `json:"revision"`
-	AttemptID string    `json:"attemptId,omitempty"`
-	Text      string    `json:"text"`
-	Events    []Event   `json:"events"`
-	Messages  []Message `json:"messages"`
+	Version      int       `json:"version"`
+	Revision     int       `json:"revision"`
+	AttemptID    string    `json:"attemptId,omitempty"`
+	SDKMessageID string    `json:"sdkMessageId,omitempty"`
+	Text         string    `json:"text"`
+	Events       []Event   `json:"events"`
+	Messages     []Message `json:"messages"`
 }
+
+var sdkMessageID = regexp.MustCompile(`^msg-[0-9a-f]{32}$`)
 
 type Journal struct{ Root string }
 
@@ -62,13 +65,49 @@ func (j Journal) Load(session string) ([]Record, error) {
 
 func (record Record) valid(revision int) bool {
 	if record.Version != 1 || record.Revision != revision ||
+		(record.SDKMessageID != "" && !sdkMessageID.MatchString(record.SDKMessageID)) ||
 		(record.AttemptID != "" && !attemptID.MatchString(record.AttemptID)) || len(record.Events) < 2 || len(record.Messages) < 2 {
 		return false
 	}
-	first := record.Messages[0]
-	last := record.Messages[len(record.Messages)-1]
-	return first.Role == "user" && last.Role == "assistant" && last.Content == record.Text &&
-		record.Events[0].Type == "turn.started" && record.Events[len(record.Events)-1].Type == "turn.completed"
+	for _, message := range record.Messages {
+		if len(message.UserContent) != 0 {
+			text, hasImage, valid := UserContentText(message.UserContent)
+			if !valid || !hasImage || message.Role != "user" || text != message.Content || len(message.UserBlocks) != 0 {
+				return false
+			}
+		}
+		if len(message.ToolContent) != 0 {
+			text, hasImage, valid := UserContentText(message.ToolContent)
+			if !valid || !hasImage && len(message.ToolContent) < 2 || message.Role != "tool" || message.IsError || message.ToolCallID == "" || text != message.Content {
+				return false
+			}
+		}
+	}
+	if record.Messages[0].Role != "user" || record.Events[0].Type != "turn.started" ||
+		record.Events[len(record.Events)-1].Type != "turn.completed" {
+		return false
+	}
+	lastAssistant := len(record.Messages) - 1
+	for lastAssistant >= 0 && record.Messages[lastAssistant].Role != "assistant" {
+		lastAssistant--
+	}
+	if lastAssistant < 0 || record.Messages[lastAssistant].Content != record.Text {
+		return false
+	}
+	results := record.Messages[lastAssistant+1:]
+	if len(results) == 0 {
+		return true
+	}
+	calls := record.Messages[lastAssistant].ToolCalls
+	if record.SDKMessageID == "" || len(results) != len(calls) || !validCalls(calls) {
+		return false
+	}
+	for i, result := range results {
+		if result.Role != "tool" || result.ToolCallID != calls[i].ID {
+			return false
+		}
+	}
+	return true
 }
 
 func (j Journal) Commit(session string, record Record) error {

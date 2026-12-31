@@ -1,0 +1,12 @@
+- id: tool-fs
+  config: {read: true, readImage: true, write: false, edit: false, applyPatch: false}
+- insert:
+    - id: tool-fs-search
+      name: "@deepseek-ai/dsh-tool-fs-search"
+      config: {sampleOverCapGlobResults: true, globMaxResults: 2, grepMaxMatches: 1, grepMaxLineBytes: 6}
+    - id: spill-local
+      name: "@deepseek-ai/dsh-spill-local"
+      config: {cleanupPeriodDays: 0}
+    - id: spill-policy
+      name: "@deepseek-ai/dsh-spill-policy"
+      config: {maxInlineTokens: 192}

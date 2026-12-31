@@ -16,16 +16,27 @@ import (
 )
 
 type DeepSeek struct {
-	endpoint string
-	model    string
-	key      string
-	client   *http.Client
+	endpoint        string
+	model           string
+	key             string
+	client          *http.Client
+	disableThinking bool
 }
 
 func NewDeepSeek(base, model, key string) (*DeepSeek, error) {
 	if base == "" {
 		base = "https://api.deepseek.com"
 	}
+	return newChat(base, model, key, true)
+}
+
+// NewChatCompletions uses only common request fields. In particular it lets
+// the gateway choose its reasoning mode. Never guess an endpoint for a key.
+func NewChatCompletions(base, model, key string) (*DeepSeek, error) {
+	return newChat(base, model, key, false)
+}
+
+func newChat(base, model, key string, disableThinking bool) (*DeepSeek, error) {
 	parsed, err := url.Parse(base)
 	if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" ||
 		parsed.ForceQuery || strings.Contains(base, "#") || strings.TrimSpace(model) == "" || strings.TrimSpace(key) == "" {
@@ -39,7 +50,7 @@ func NewDeepSeek(base, model, key string) (*DeepSeek, error) {
 	client := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	return &DeepSeek{strings.TrimRight(parsed.String(), "/") + "/chat/completions", model, key, client}, nil
+	return &DeepSeek{strings.TrimRight(parsed.String(), "/") + "/chat/completions", model, key, client, disableThinking}, nil
 }
 
 func (d *DeepSeek) Complete(ctx context.Context, messages []Message, tools []ToolDefinition) (Message, error) {
@@ -48,14 +59,22 @@ func (d *DeepSeek) Complete(ctx context.Context, messages []Message, tools []Too
 		// Chat Completions represents tool failures only as result text.
 		wireMessages[i].IsError = false
 		wireMessages[i].Blocks = nil
+		wireMessages[i].ReplayModel = ""
+		wireMessages[i].SDKContext = false
+		wireMessages[i].UserBlocks = nil
+		wireMessages[i].UserContent = nil
+		wireMessages[i].ToolContent = nil
 	}
 	payload := struct {
 		Model    string            `json:"model"`
 		Messages []Message         `json:"messages"`
 		Tools    []ToolDefinition  `json:"tools,omitempty"`
 		Stream   bool              `json:"stream"`
-		Thinking map[string]string `json:"thinking"`
-	}{d.model, wireMessages, tools, true, map[string]string{"type": "disabled"}}
+		Thinking map[string]string `json:"thinking,omitempty"`
+	}{Model: d.model, Messages: wireMessages, Tools: tools, Stream: true}
+	if d.disableThinking {
+		payload.Thinking = map[string]string{"type": "disabled"}
+	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return Message{}, Code("invalid_model_request")

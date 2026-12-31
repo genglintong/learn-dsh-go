@@ -3,22 +3,60 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19.0"
   },
   "scripts": {
+    "check:snapshots": "node tests/snapshots.mjs",
+    "check:privacy": "node tests/privacy.mjs",
+    "export:source": "node tests/privacy.mjs --zip",
     "build:ts": "tsc",
-    "build:go": "cd go && go build -o ../dist/dsh-go ./cmd/dsh",
+    "build:go": "cd go && go build -o ../dist/dsh-go ./cmd/dsh && go build -o ../dist/dsh-query-go ./cmd/query && go build -o ../dist/dsh-export-go ./cmd/export",
     "build": "npm run build:ts && npm run build:go",
     "lesson": "node tests/lesson.mjs",
-    "verify": "npm run build && npm run check:go && node --test tests/course.mjs tests/contract.mjs",
-    "check:go": "cd go && test -z \"$(gofmt -l .)\" && go vet ./... && go test ./...",
+    "check:course": "npm run build && node --test tests/course.mjs tests/course-contract.mjs",
+    "verify": "npm run build && node tests/upstream-surface.mjs --local && npm run check:reader && npm run check:go -- --contracts",
+    "check:reader": "node --check go/cmd/book/web/reader.js && node --check go/cmd/book/web/lab.js && node --check go/cmd/book/web/compare.js",
+    "check:go": "cd go && test -z \"$(gofmt -l cmd harness internal learn)\" && go vet ./... && node ../tests/verify.mjs",
+    "compare:calendar": "node tests/compare-calendar.mjs",
+    "compare:applications": "node tests/compare-application-api.mjs",
+    "compare:timers": "npm run build:ts && node tests/compare-timers.mjs",
+    "compare:surface": "node tests/upstream-surface.mjs",
+    "compare:launcher": "node tests/launcher-data.mjs",
+    "compare:book": "node tests/book-sources.mjs",
     "compare:rpc": "npm run build && node --disable-warning=ExperimentalWarning --experimental-transform-types tests/upstream-rpc.mjs",
     "compare:upstream": "npm run build && node tests/upstream-offline.mjs",
     "compare:official": "node tests/official-sdk.mjs",
     "compare:sdk-client": "npm run build && node tests/sdk-client-parity.mjs"
   },
   "devDependencies": {
+    "@agentclientprotocol/sdk": "1.4.0",
     "@types/node": "22.15.3",
-    "typescript": "5.8.3"
+    "@types/turndown": "5.0.6"
+  },
+  "dependencies": {
+    "@joplin/turndown-plugin-gfm": "1.0.67",
+    "@js-temporal/polyfill": "0.5.1",
+    "@vscode/ripgrep": "1.18.0",
+    "@xterm/headless": "6.0.0",
+    "ajv": "8.21.0",
+    "fflate": "0.8.4",
+    "koffi": "3.1.1",
+    "node-pty": "1.2.0-beta.19",
+    "quickjs-emscripten": "0.32.0",
+    "rrule": "2.8.1",
+    "semver": "7.8.6",
+    "sharp": "0.35.5",
+    "turndown": "7.2.4",
+    "typescript": "5.8.3",
+    "yaml": "2.9.0",
+    "zod": "4.6.6"
+  },
+  "optionalDependencies": {
+    "@deepseek-ai/libreoffice-kit": "0.2.4"
+  },
+  "overrides": {
+    "@deepseek-ai/libreoffice-kit": {
+      "fflate": "$fflate"
+    }
   }
 }

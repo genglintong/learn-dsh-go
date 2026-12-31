@@ -1,10 +1,18 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { buildForkSeed } from './packages/core/session/src/fork.ts';
+import { SessionSeq } from './packages/core/session/src/types.ts';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { AddressInfo } from 'node:net';
 import { expect, it } from 'vitest';
 import { adapter, assemble, options, server, user } from './packages/llm/llm-deepseek/tests/helpers.ts';
+
+import { applyLiteralEdit } from './packages/fs/fs-local/src/fsio.ts';
+import { buildWindow, formatReadOutput } from './packages/fs/tool-fs/src/read-render.ts';
+import { formatEditOutput, parseEditArgs } from './packages/fs/tool-fs/src/edit.ts';
+import { parseReadArgs } from './packages/fs/tool-fs/src/read.ts';
 
 const launch = promisify(execFile);
 
@@ -66,5 +74,42 @@ it('compares real original Messages HTTP with both course Chat Completions CLIs'
     lessonEndpoint.closeAllConnections();
     await new Promise(resolve => lessonEndpoint.close(resolve));
     await originalEndpoint.close();
+  }
+}, 15_000);
+
+it('compares workbench observations to the original read window and literal edit', async () => {
+  const root = process.env.DSH_LESSON_ROOT!;
+  const path = 'price.go';
+  const source = 'package price\n\nfunc Total(q int) int { return q + 7 }\n';
+  const read = async (text: string) => {
+    const { offset, limit } = parseReadArgs({ file_path: path }, 2000);
+    const window = await buildWindow([text], { offset, limit, maxLineLength: 2000, maxBytes: 51200 }, path);
+    return formatReadOutput(path, { offset, lines: window.lines, totalLines: window.totalLines });
+  };
+  const { oldString, newString, replaceAll } = parseEditArgs({
+    file_path: path, old_string: 'return q + 7', new_string: 'return q * 7',
+  });
+  const patched = applyLiteralEdit(source, oldString, newString, replaceAll, path);
+  expect(patched.replacements).toBe(1);
+  expect(() => applyLiteralEdit(source + source, oldString, newString, replaceAll, path)).toThrow();
+  const expected = [await read(source), formatEditOutput(path, replaceAll), await read(patched.content)];
+  for (const [bin, prefix] of [[join(root, 'dist/dsh-go'), []], [process.execPath, [join(root, 'dist/ts/cli.js')]]] as const) {
+    const { stdout } = await launch(bin, [...prefix, 'run', 'fix total'], { env: { DSH_EXTENSIONS: 'workbench' }, timeout: 5000 });
+    const events: { type: string; text?: string }[] = JSON.parse(stdout).events;
+    expect(events.filter(e => e.type === 'tool.result').map(e => e.text)).toEqual(expected);
+  }
+});
+
+it('compares the whole fork seed at every cut with the pinned session implementation', () => {
+  const root = process.env.DSH_LESSON_ROOT!;
+  const { events } = JSON.parse(readFileSync(join(root, 'tests/fixtures/fork.json'), 'utf8'));
+  for (let boundary = 0; boundary < events.length; boundary++) {
+    const input = JSON.stringify({ events, boundary });
+    const expected = buildForkSeed(events, SessionSeq(boundary));
+    for (const [bin, prefix] of [[join(root, 'dist/dsh-go'), []], [process.execPath, [join(root, 'dist/ts/cli.js')]]] as const) {
+      const run = spawnSync(bin, [...prefix, 'fork-seed'], { env: {}, input, encoding: 'utf8', timeout: 5000 });
+      expect(run.status).toBe(0);
+      expect(JSON.parse(run.stdout)).toEqual({ inheritedEventCount: boundary + 1, events: expected });
+    }
   }
 }, 15_000);

@@ -1,0 +1,14 @@
+- id: tool-fs
+  config: {read: true, readImage: false, write: false, edit: false, applyPatch: false}
+- insert:
+    - id: tool-todo
+      name: "@deepseek-ai/dsh-tool-todo"
+      config:
+        allowParallelInProgress: false
+        reminder: {enabled: true, intervalSteps: 2, maxReminderChars: 1024}
+    - id: repeat-tool-reminder
+      name: "@deepseek-ai/dsh-repeat-tool-reminder"
+      config:
+        thresholds: [2, 3]
+        exclude: [todo_write]
+        argumentsPreviewChars: 24

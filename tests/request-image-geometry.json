@@ -1,0 +1,8 @@
+[
+  {"source":{"width":1,"height":1},"target":{"width":1,"height":1},"tokens":184},
+  {"source":{"width":1224,"height":1429},"target":{"width":1187,"height":1386},"tokens":992},
+  {"source":{"width":1920,"height":1080},"target":{"width":1708,"height":961},"tokens":968},
+  {"source":{"width":8192,"height":1},"target":{"width":4096,"height":1},"tokens":832},
+  {"source":{"width":1,"height":8192},"target":{"width":1,"height":4096},"tokens":1024},
+  {"source":{"width":2048,"height":2048},"target":{"width":1302,"height":1302},"tokens":994}
+]

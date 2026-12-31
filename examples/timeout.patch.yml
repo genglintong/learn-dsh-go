@@ -1,0 +1,3 @@
+- insert:
+    - id: timeout-policy
+      name: "@deepseek-ai/dsh-tool-call-timeout-policy"

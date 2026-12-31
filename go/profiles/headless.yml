@@ -1,0 +1,94 @@
+# Data only. The two runtimes read this first, before explicit overlays.
+- id: sessions
+  config: {compression: zstd}
+- id: tool-fs
+  config: {read: true, readImage: true, write: true, edit: true, applyPatch: true}
+- id: persistent-bash
+  disabled: true
+- id: persistent-pwsh
+  disabled: true
+- id: sandbox-policy
+  config: {mode: workspace-write}
+- insert:
+    - id: approval
+      name: "@deepseek-ai/dsh-user-approval"
+    - id: permission
+      name: "@deepseek-ai/dsh-permission-presets"
+      config:
+        presets:
+          read-only: {sandbox: read-only, approval: ask}
+          workspace-write: {sandbox: workspace-write, approval: ask}
+          danger-full-access: {sandbox: danger-full-access, approval: never}
+    - id: bash-sandbox
+      name: "@deepseek-ai/dsh-bash-sandbox"
+    - id: shell-env
+      name: "@deepseek-ai/dsh-shell-env"
+    - id: tool-bash
+      name: "@deepseek-ai/dsh-tool-bash"
+    - id: tool-jobs
+      name: "@deepseek-ai/dsh-tool-jobs"
+    - id: fs-observation-policy
+      name: "@deepseek-ai/dsh-fs-observation-policy"
+    - id: tool-fs-search
+      name: "@deepseek-ai/dsh-tool-fs-search"
+      config: {sampleOverCapGlobResults: false}
+    - id: agent-instructions
+      name: "@deepseek-ai/dsh-agent-instructions"
+      config: {maxBytes: 65536}
+    - id: skill
+      name: "@deepseek-ai/dsh-skill"
+    - id: skill-filesystem
+      name: "@deepseek-ai/dsh-skill-filesystem"
+      config: {watch: false}
+    - id: tool-skill
+      name: "@deepseek-ai/dsh-tool-skill"
+    - id: tool-todo
+      name: "@deepseek-ai/dsh-tool-todo"
+      config: {allowParallelInProgress: true}
+    - id: repeat-tool-reminder
+      name: "@deepseek-ai/dsh-repeat-tool-reminder"
+    - id: goal
+      name: "@deepseek-ai/dsh-goal"
+    - id: goal-round-driver
+      name: "@deepseek-ai/dsh-goal-round-driver"
+    - id: tool-goal
+      name: "@deepseek-ai/dsh-tool-goal"
+    - id: subagent
+      name: "@deepseek-ai/dsh-subagent"
+      config: {maxDepth: 2, maxActiveSubagents: 8}
+    - id: subagent-spawn-in-process
+      name: "@deepseek-ai/dsh-subagent-spawn-in-process"
+    - id: subagent-fork-in-process
+      name: "@deepseek-ai/dsh-subagent-fork-in-process"
+      config: {providerName: fork}
+    - id: tool-subagent
+      name: "@deepseek-ai/dsh-tool-subagent"
+      config: {provider: spawn, toolName: subagent}
+    - id: tool-subagent-fork
+      name: "@deepseek-ai/dsh-tool-subagent"
+      config: {provider: fork, toolName: subagent_fork}
+    - id: session-query-sqlite
+      name: "@deepseek-ai/dsh-session-query-sqlite"
+      config: {path: ":memory:", openAt: never}
+    - id: tool-subagent-control
+      name: "@deepseek-ai/dsh-tool-subagent-control"
+      config: {interrupt: false}
+    - id: ptc-runtime
+      name: "@deepseek-ai/dsh-ptc-runtime-node"
+    - id: workflow-ptc
+      name: "@deepseek-ai/dsh-workflow-ptc"
+      config: {provider: spawn}
+    - id: tool-workflow
+      name: "@deepseek-ai/dsh-tool-workflow"
+    - id: timeout-policy
+      name: "@deepseek-ai/dsh-tool-call-timeout-policy"
+    - id: web
+      name: "@deepseek-ai/dsh-web"
+    - id: web-deepseek-api
+      name: "@deepseek-ai/dsh-web-deepseek-api"
+    - id: web-search-deepseek
+      name: "@deepseek-ai/dsh-web-search-deepseek"
+    - id: web-fetch-http
+      name: "@deepseek-ai/dsh-web-fetch-http"
+    - id: tool-web
+      name: "@deepseek-ai/dsh-tool-web"

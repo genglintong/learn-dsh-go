@@ -1,0 +1,10 @@
+- id: persistent-bash
+  disabled: true
+- id: terminal-bash
+  disabled: true
+- id: terminal-pwsh
+  disabled: false
+- id: terminal-pwsh
+  config: {shellDialect: pwsh, timeoutMs: 8000, idleSilenceMs: 140, pollIntervalMs: 25, handoffGraceMs: 120}
+- id: persistent-pwsh
+  disabled: false

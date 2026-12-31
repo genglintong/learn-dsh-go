@@ -1,0 +1,17 @@
+[
+  {"label":"Shanghai final weekday", "value":"DTSTART;TZID=Asia/Shanghai:20990401T090000\nRRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1","after":"2026-01-01T00:00:00Z","next":"2099-04-30T01:00:00Z"},
+  {"label":"missing time does not consume COUNT","value":"DTSTART;TZID=America/New_York:20260307T023000\nRRULE:FREQ=DAILY;COUNT=2","after":"2026-03-07T07:30:00Z","next":"2026-03-09T06:30:00Z"},
+  {"label":"repeated local time is earlier of pair","value":"DTSTART;TZID=America/New_York:20261031T013000\nRRULE:FREQ=DAILY","after":"2026-10-31T05:30:00Z","next":"2026-11-01T05:30:00Z"},
+  {"label":"do not redeliver repeated hour","value":"DTSTART;TZID=America/New_York:20261031T013000\nRRULE:FREQ=DAILY","after":"2026-11-01T05:45:00Z","next":"2026-11-02T06:30:00Z"},
+  {"label":"short periods fast forward","value":"DTSTART:19900101T000015Z\nRRULE:FREQ=MINUTELY;INTERVAL=5","after":"2026-12-29T10:05:15Z","next":"2026-12-29T10:10:15Z"},
+  {"label":"retain original month day after alignment","value":"DTSTART:19900131T090000Z\nRRULE:FREQ=MONTHLY;INTERVAL=2","after":"2026-09-30T13:00:00Z","next":"2027-01-31T09:00:00Z"},
+  {"label":"leap day from year start","value":"DTSTART:20240229T120000Z\nRRULE:FREQ=YEARLY","after":"2031-12-31T00:00:00Z","next":"2032-02-29T12:00:00Z"},
+  {"label":"inclusive UTC bound","value":"DTSTART:20260101T003000Z\nRRULE:FREQ=HOURLY;UNTIL=20260101T023000Z","after":"2026-01-01T01:30:00Z","next":"2026-01-01T02:30:00Z"},
+  {"label":"unsorted time filters","value":"DTSTART:20260101T003000Z\nRRULE:FREQ=DAILY;BYHOUR=12,2,6;BYMINUTE=0,15","after":"2026-01-01T02:16:00Z","next":"2026-01-01T06:00:00Z"},
+  {"label":"unknown zone","value":"DTSTART;TZID=Moon/Harbor:20261031T013000\nRRULE:FREQ=DAILY","error":"invalid_time_zone"},
+  {"label":"gap at DTSTART","value":"DTSTART;TZID=America/New_York:20260308T023000\nRRULE:FREQ=DAILY","error":"invalid_rule"},
+  {"label":"too dense","value":"DTSTART:20260501T090000Z\nRRULE:FREQ=SECONDLY","error":"frequency_too_high"},
+  {"label":"stale count","value":"DTSTART:20000101T000000Z\nRRULE:FREQ=DAILY;COUNT=1","after":"2026-01-01T00:00:00Z","error":"not_future"},
+  {"label":"ineffective position","value":"DTSTART:20260501T090000Z\nRRULE:FREQ=WEEKLY;BYDAY=TU;BYSETPOS=1","error":"invalid_rule"},
+  {"label":"two endpoints","value":"DTSTART:20260501T090000Z\nRRULE:FREQ=DAILY;COUNT=2;UNTIL=20260503T090000Z","error":"invalid_rule"}
+]

@@ -1,0 +1,4 @@
+# Name only. The host supplies the value to the launching process.
+- id: llm-deepseek
+  config:
+    apiKeyEnv: DSH_MODEL_SHOP_API_KEY

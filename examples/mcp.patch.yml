@@ -1,0 +1,9 @@
+- insert:
+    - id: mcp-shop
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        transport: stdio
+        serverName: shop
+        command: node
+        args: [examples/mcp-server.mjs]
+        failOnStartupError: true

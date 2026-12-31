@@ -6,22 +6,22 @@
 
 ### 实验起点
 
-从仓库根目录创建这两个目录。门禁会启动监听 `127.0.0.1` 临时端口的假模型，并为子进程构造隔离环境。
+从仓库根目录创建练习目录。门禁会启动监听 `127.0.0.1` 临时端口的假模型，并为子进程构造隔离环境。
 
 ```sh
 git worktree add -b practice-provider ../dsh-practice-provider lesson-04
-git worktree add --detach ../dsh-reference-provider lesson-05
-(cd ../dsh-practice-provider && npm ci && npm run lesson -- 05)
-(cd ../dsh-reference-provider && npm ci && npm run lesson -- 05)
+npm --prefix ../dsh-practice-provider ci
+npm run lesson -- 065 --practice ../dsh-practice-provider
+npm run lesson -- 065
 ```
 
-起点的 `HTTP sends schemas` 用例显示 `echo: report` 与预期 `合计` 不符。参考树通过该用例，同时通过流错误和并发提交用例。练习树可以先集中跑 HTTP 用例。先执行 `npm run build`，此后每次修改应用代码都重新构建再运行下面这条命令。第 08 单元补齐流解析后再跑整套第 05 阶段门禁。
+起点的 `HTTP sends schemas` 用例显示 `echo: report` 与预期 `合计` 不符。最后一行在 main 上运行同一用例。要修改练习树自己的 HTTP 夹具，请先进入 `../dsh-practice-provider`，修改后运行 `npm run build` 和下面的命令。第 08 单元补齐流解析后再跑整套第 05 阶段门禁。
 
 ```sh
 node --test --test-name-pattern 'HTTP sends schemas' tests/contract.mjs
 ```
 
-回环用例在 [共享契约测试](../../tests/contract.mjs)，阶段与小课编号的关系见 [课程索引](README.md)。所有以下实验都用固定目录和回环服务。
+历史标签的回环用例和服务都在 `tests/contract.mjs`。main 将服务抽到 [CLI 夹具](../../tests/cli-fixture.mjs)，用例在 [共享契约测试](../../tests/course-contract.mjs)，阶段与小课编号的关系见 [课程索引](README.md)。所有以下实验都用固定目录和回环服务。
 
 ### 先规定请求的形状，再接传输
 
@@ -92,6 +92,8 @@ JSON 序列化成功后发送 POST。收到响应对象后先检查状态，成�
 
 其余包见 [源码索引](../sources.md)。
 
+切到 SDK 版 Messages 后，同一个 `system/message` 在会话里先于用户消息。Flash 会把变更移到这条用户消息之后，Pro 会把它合并进顶层 `system`。做第 21 阶段实验时，分别查看磁盘事件和两种路由的请求体，标出在哪个函数中改变了位置。 [系统提示的双路由实验](../labs/sdk-parity.md#16-系统提示路由投影与压缩重建)
+
 ## 061 在启动时选择 provider
 
 `scripted` 和 `deepseek` 都接收完整消息和本轮工具定义。将 provider 名的选择留给启动入口，第二轮工具回填继续走同一个 `Model` 对象，自动化测试可以独立替换下游。
@@ -99,6 +101,10 @@ JSON 序列化成功后发送 POST。收到响应对象后先检查状态，成�
 **动手**　在两端启动入口实现或定位三段分支。在构建目录用 `DSH_PROVIDER=typo` 执行两端的 `run hello`，随后以 `DSH_PROVIDER=scripted DSH_STORE=` 重试。
 
 **验收**　第一组退出 1，stderr 为 `invalid_config`，stdout 为空。第二组退出 0，结果为 `echo: hello`。
+
+**对照原版 DSH**　[`prepareCall`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/llm/llm-deepseek/src/adapter.ts#L50-L58) 先取得连接并检查模型，再给出流入口。本课按环境选择，原版可在请求准备阶段重新解析路由。 [Go 主线 06](../../book/06-http.md)
+
+**排查**　若 typo 仍能回显，检查启动分支是否把任意陌生字符串都落到了 scripted。再用合法值验证默认模型能工作。
 
 ## 062 让测试输入决定 HTTP 的 model 字段
 
@@ -108,6 +114,12 @@ JSON 序列化成功后发送 POST。收到响应对象后先检查状态，成�
 
 **验收**　两端发出的每轮请求都包含 `model:"catalog-fixture-v2"`。工具序列和最终文本仍是默认用例里的值。
 
+**对照原版 DSH**　在 [`options.model`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/llm/llm-deepseek/src/serialize.ts#L151-L158) 找到 model 的最后来源。原版还会结合模型信息选择输出上限，课程测试把名字固定为合成值。 [Go 主线 06](../../book/06-http.md)
+
+**排查**　只改环境里的模型名，保留 prompt。首轮变了、续轮没变时，沿第二次构造请求的位置查默认值。
+
+用 SDK 做一次换路由恢复。把 `request/header.config` 与接收端的 `model`、`max_tokens` 和推理字段并排核对，标出哪些来自初始化、哪些来自前次会话、哪些由适配器补全。 [请求头实验](../labs/sdk-parity.md#15-请求头生成参数与请求序列)
+
 ## 063 保留基址路径和动态端口
 
 测试服务通常由系统分配端口，代理还可能挂在 `/v1`。对于 `http://127.0.0.1:<port>/v1/`，实现先验证 URL，再去除尾部斜杠添加 API 路径。若用以 `/` 开头的绝对路径覆盖 pathname，前缀就会丢失。
@@ -115,6 +127,10 @@ JSON 序列化成功后发送 POST。收到响应对象后先检查状态，成�
 **动手**　在练习树修改 `withModel` 生成的 `DSH_BASE_URL`，在动态端口后追加 `/v1/`。把 `req.url` 的期望值改为 `/v1/chat/completions`，重跑 HTTP 用例。
 
 **验收**　回环服务实际收到的 method 为 `POST`，path 完整，调用依然落在测试分配的端口。
+
+**对照原版 DSH**　[`messagesApiRoot`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/llm/llm-deepseek/src/messages-api.ts#L14-L17) 处理已有版本路径，[`fetch`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/llm/llm-deepseek/src/adapter.ts#L150-L154) 追加资源名。对比本课显式拼接的 chat/completions，避免重复路径。 [Go 主线 06](../../book/06-http.md)
+
+**排查**　同时观察端口和路径。端口正确而 /v1 消失时，先检查用绝对路径解析相对 URL 的地方。
 
 ## 064 在回环接收端验证鉴权和请求体
 
@@ -124,6 +140,10 @@ body 是业务协议，应该能够随模型和消息变化。凭据只参与请
 
 **验收**　两端的回环请求都通过检查。失败输出可以定位头缺失或 body 键改变，输出里只需一个布尔值和键名。
 
+**对照原版 DSH**　看 [`auth.headers`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/llm/llm-deepseek/src/adapter.ts#L150-L164) 的合并顺序。课程回环端只断言认证是否按预期出现，原版还装配额外的协议头。 [Go 主线 06](../../book/06-http.md)
+
+**排查**　鉴权不通过时只记录布尔结果。再比请求体顶层键，区分请求头没装上和正文组装错误。
+
 ## 065 解释同一个 prompt 为什么会发两次
 
 用例的用户输入只有 `report`。第一轮的请求尾部是用户消息。第二轮保留这条消息，并扩展出带两条调用的 assistant、两个 tool。单看用户文本，会把这两次调用误当成重试。消息结构表明第二次 POST 是同一回合中的下一次模型决策。
@@ -131,6 +151,10 @@ body 是业务协议，应该能够随模型和消息变化。凭据只参与请
 **动手**　在 HTTP 用例中对第一轮断言 `messages.map(m => m.role)` 为 `['user']`，第二轮断言为 `['user','assistant','tool','tool']`。
 
 **验收**　Go 和 TS 都满足两组角色顺序。第二轮的 `messages[0].content` 仍是 `report`。
+
+**对照原版 DSH**　跟着 [`adapter.requests`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/tests/loop.spec.ts#L511-L520) 确认第二份请求含工具结果。重试可能再次发送相同信息，工具回环则增加了新证据。 [Go 主线 04](../../book/04-loop.md)
+
+**排查**　两端一起跑会收到四个请求。按消息长度分组，避免假设相邻到达的两个请求一定属于同一个进程。
 
 ## 066 用状态权限缩小传到 HTTP 的工具目录
 
@@ -140,6 +164,10 @@ body 是业务协议，应该能够随模型和消息变化。凭据只参与请
 
 **验收**　受限请求的数组等于 `['catalog_status']`。对应的总价结果带 `tool_denied`，转成第二轮的内容仍是 `tool_denied`。
 
+**对照原版 DSH**　[`projectToolSchema`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/tools/src/index.ts#L143-L150) 先限制声明，[`canonicalHeader`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/agent.ts#L644-L652) 再装入请求。核对 HTTP 时应检查真正发出的清单。 [Go 主线 05](../../book/05-policy.md)
+
+**排查**　工具列表里只有状态工具却仍算出了总价，说明模型侧筛选生效了，继续查执行侧的授权判断。
+
 ## 067 让请求模式和消息模型匹配
 
 课程的助手消息保存文本及函数调用。第二轮重发这条消息时，内部结构没有推理片段字段。请求体显式设 `thinking.type:"disabled"`，因此回环夹具只需要实现文本及函数的测试响应。上游支持 reasoning block 和签名，序列化路径也对应增加了字段。
@@ -147,6 +175,12 @@ body 是业务协议，应该能够随模型和消息变化。凭据只参与请
 **动手**　在 HTTP 用例里找到对每个请求的 `thinking.type` 断言，再检查 `serialize.assistant` 的 `reasoning` 分支以及课程两端的 `Message` 定义。
 
 **验收**　回环服务两轮都收到 `disabled`。能从固定上游源码指出 thinking 块及可选签名的来源，并确认课程传送的 JSON 只有本章示例所需的消息字段。
+
+**对照原版 DSH**　原版 [`reasoningEffort`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/llm/llm-deepseek/src/serialize.ts#L147-L158) 依据请求和路由选择推理设置。本课 deepseek 使用固定值，通用 chat-completions 则省略专有参数。 [Go 主线 06](../../book/06-http.md)
+
+**排查**　先看两轮请求的模式，再看助手消息可保存的字段。只切换模式无法补回上一轮未保存的推理内容。
+
+做完本课后运行 `npm run lesson -- 39`。用同一个包含 13 个字符的持久回复复跑下一次请求。让原始流的首个完成块内容为 `abcd`，会比未改写组多 3 个估算 token，触发提前压缩。比较两个回环请求的 `max_tokens`、压缩标记和新用户消息出现的位置。 [原始回复与请求估价实验](../labs/sdk-parity.md#34-从原始回复重建压缩基准)
 
 ## 068 给一次外部调用设时间边界
 
@@ -156,6 +190,10 @@ body 是业务协议，应该能够随模型和消息变化。凭据只参与请
 
 **验收**　两端都在服务写头前退出，得到 `provider_transport`。把回环服务改成先用 `res.flushHeaders()` 发 200，再延迟写帧，相同超时改为 `provider_stream`。
 
+**对照原版 DSH**　[`idleWatchdog`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/llm/llm-deepseek/src/adapter.ts#L72-L85) 在流有活动时刷新看门狗。普通 Go 请求的总限时不会因收到心跳而重置。 [Go 主线 07](../../book/07-stream.md)
+
+**排查**　将写响应头的动作移到延迟之前。错误随之改变时，说明期限覆盖了读取正文，记录失败发生在收到响应头之前还是之后。
+
 ## 069 给 HTTP 错误一个稳定的 CLI 表示
 
 429 已经证明 HTTP 连接建立且接收到了拒绝。状态对应 `provider_http`，保留这个分类比尝试从任意网关正文解释模型错误更直接。外层应用只得到稳定错误码，调用这笔回合的进程可以据此处理失败。
@@ -163,6 +201,16 @@ body 是业务协议，应该能够随模型和消息变化。凭据只参与请
 **动手**　构建后运行 `node --test --test-name-pattern 'rejects HTTP failure' tests/contract.mjs`，找到发送 429 的分支和最后的三项结果断言。
 
 **验收**　对应 429 用例的子进程结果是 `{ status: 1, body: null, code: 'provider_http' }`。相同用例的 200 异常流会是 `provider_stream`。
+
+**对照原版 DSH**　[`response.ok`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/llm/llm-deepseek/src/adapter.ts#L164-L178) 先判断 HTTP 再进入事件流。原版保留结构化错误，本课 CLI 用固定错误码避免透传正文。 [Go 主线 06](../../book/06-http.md)
+
+**排查**　把状态码改成 200，保留坏正文。若错误仍归为 HTTP 状态失败，检查代码是否在读取状态前就尝试了解码。
+
+沿 SDK 图片路径复查同一个 429。把 Files 上传的有限重试和 Messages 连续拒绝两代文件 ID 的处理画在同一条时序上，标出哪一次再次发 HTTP，哪一次向调用者报告 `provider_http`。 [第 17 阶段实验](../labs/sdk-parity.md#12-files-api-上传复用与失效)
+
+再用 `npm run lesson -- 33` 区分普通限流和 Files 配额不足。记录合成库存的两页游标、被回收的文件和下一次请求内的 Files ID。将配额保持不足时，核对 Messages 如何改用内联图片。 [第 33 阶段实验](../labs/sdk-parity.md#28-原版的-files-配额恢复)
+
+用 `npm run lesson -- 34` 观察两种本地重启。遇到仍有效的文件时，先从索引取 ID，直接发 Messages。模拟服务拒绝同一个 ID 时，按旧 ID 精确删除那一代映射，然后重新上传。记录索引里的作用域、变体 ID 和文件 ID 在替换前后的变化。 [第 34 阶段实验](../labs/sdk-parity.md#29-原版的-files-租约磁盘索引)
 
 ## 070 在第二轮请求里给结果保留原始调用 ID
 
@@ -172,4 +220,8 @@ body 是业务协议，应该能够随模型和消息变化。凭据只参与请
 
 **验收**　正确结果依次是 `call-a → catalog:ok`、`call-b → total:21`。错误版本的 HTTP 断言会指向第二个 `tool_call_id`，即使两条结果文本仍正确。
 
-[返回课程索引](README.md)
+**对照原版 DSH**　在 [`pending.delete`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/llm/llm-deepseek/src/serialize.ts#L132-L146) 找出结果如何匹配并移除待处理调用。原版 Messages 用工具块，本课用 tool_call_id。 [Go 主线 06](../../book/06-http.md)
+
+**排查**　保留两个正确结果但交换引用 ID。若测试仍通过，断言只覆盖了正文，还应逐项比较第二轮的 tool_call_id。
+
+[上一单元 · 持久化边界与并发](06-journal.md) · [课程目录](README.md) · [源码索引](../sources.md) · [下一单元 · 从 SSE 分片还原助手消息](08-sse.md)

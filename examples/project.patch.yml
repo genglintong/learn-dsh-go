@@ -1,0 +1,5 @@
+- id: tool-fs
+  config: {read: true, readImage: true, write: true, edit: true, applyPatch: true}
+- insert:
+    - id: fs-observation-policy
+      name: "@deepseek-ai/dsh-fs-observation-policy"

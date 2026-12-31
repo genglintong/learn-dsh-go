@@ -1,0 +1,77 @@
+{
+  "initial": {
+    "chunks": [
+      {
+        "at": 0,
+        "text": "a",
+        "channel": "log"
+      }
+    ],
+    "next": 1,
+    "lossy": false
+  },
+  "middle": {
+    "chunks": [
+      {
+        "at": 1,
+        "text": "价7",
+        "channel": "stdout"
+      },
+      {
+        "at": 5,
+        "text": "Q",
+        "channel": "stderr"
+      }
+    ],
+    "next": 6,
+    "lossy": false
+  },
+  "loss": {
+    "chunks": [
+      {
+        "at": 7,
+        "text": "🍐BCDE",
+        "channel": "log",
+        "gapBefore": true
+      }
+    ],
+    "next": 15,
+    "lossy": true
+  },
+  "after": {
+    "chunks": [
+      {
+        "at": 11,
+        "text": "BCDE",
+        "channel": "log",
+        "gapBefore": true
+      }
+    ],
+    "next": 15,
+    "lossy": true
+  },
+  "events": [
+    "registered running opening",
+    "progress running quote",
+    "output 5",
+    "output 6",
+    "output 15",
+    "settled completed producer true",
+    "output 15",
+    "removed completed"
+  ],
+  "cancel": [
+    "registered running opening",
+    "stopping stopping opening",
+    "settled killed kill true",
+    "output 1",
+    "removed killed"
+  ],
+  "shutdown": [
+    "registered running opening",
+    "stopping stopping opening",
+    "settled killed teardown false",
+    "output 1",
+    "removed killed"
+  ]
+}

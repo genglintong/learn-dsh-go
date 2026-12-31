@@ -1,0 +1,126 @@
+{
+  "providers": [
+    {
+      "platform": "host",
+      "id": "Service",
+      "description": "Progressive Host Service discovery: compact capability/signature directory, then one exact coding contract.",
+      "methods": [
+        {
+          "name": "listService",
+          "description": "Progressive Host Service discovery: compact capability/signature directory, then one exact coding contract.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string",
+                "description": "Exact Service key. Omit it for the compact Service and method-signature directory."
+              }
+            },
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "description": "Compact Service directory, or one exact Service contract with only its referenced type declarations."
+          }
+        }
+      ]
+    },
+    {
+      "platform": "host",
+      "id": "Event",
+      "description": "Progressive Host Event discovery: compact listener directory, then one exact event contract.",
+      "methods": [
+        {
+          "name": "listEvents",
+          "description": "Progressive Host Event discovery: compact listener directory, then one exact event contract.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "event": {
+                "type": "string",
+                "description": "Exact Event name. Omit it for the compact Event and listener-signature directory."
+              }
+            },
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "description": "Compact Event directory, or one exact Event contract with only its referenced type declarations."
+          }
+        }
+      ]
+    },
+    {
+      "platform": "host",
+      "id": "Config",
+      "description": "Progressive live plugin Config discovery: paged entry directory with schema status, then one entry's exact JSON Schema.",
+      "methods": [
+        {
+          "name": "listConfigs",
+          "description": "Progressive live plugin Config discovery: paged entry directory with schema status, then one entry's exact JSON Schema.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "entry": {
+                "type": "string",
+                "description": "Exact Loader entry id from the directory; returns that entry's projected Config schema."
+              },
+              "name": {
+                "type": "string",
+                "description": "Exact plugin package name; limits the directory to its entries."
+              },
+              "offset": {
+                "type": "number",
+                "description": "Zero-based directory offset; defaults to 0."
+              },
+              "limit": {
+                "type": "number",
+                "description": "Directory page size, from 1 to 100; defaults to 25."
+              }
+            },
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "description": "One directory page of live entries with patch ids, Config status, total, and nextOffset, or one entry's projected JSON Schema with shared definitions, omission acceptance, and projection limitations."
+          }
+        }
+      ]
+    },
+    {
+      "platform": "host",
+      "id": "Runtime",
+      "description": "Running DSH version, the version that plugin engines.dsh ranges and DSH peer dependencies are checked against.",
+      "methods": [
+        {
+          "name": "getVersion",
+          "description": "Running DSH version, the version that plugin engines.dsh ranges and DSH peer dependencies are checked against.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "description": "Object whose version field is the exact running DSH version."
+          }
+        }
+      ]
+    },
+    {
+      "platform": "host",
+      "id": "Tool",
+      "description": "Tools the requesting Agent can call directly: under a native root, every tool it sees, including scoped and dynamic registrations; under a PTC root, only the program entry.",
+      "methods": [
+        {
+          "name": "listTools",
+          "description": "Return the schema of every Tool this Agent can call directly now.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "description": "JSON data owned by this inspect provider."
+          }
+        }
+      ]
+    }
+  ]
+}

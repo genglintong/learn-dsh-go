@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 258" width="720" height="258" role="img" aria-labelledby="t d">
+  <title id="t">一次请求为什么要问模型两次</title>
+  <desc id="d">Go 宿主把 report 3 送给模型，收到两个工具请求，按权限执行，结果带上 ID 再送给模型。</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto"><path fill="#0a7461" d="M0 0 8 4 0 8Z"/></marker>
+    <pattern id="dot" patternUnits="userSpaceOnUse" width="15" height="15"><circle cx="7.5" cy="7.5" r=".8" fill="#b6c7ba"/></pattern>
+    <style>
+      text {font:16px 'PingFang SC','Noto Sans CJK SC',sans-serif;fill:#1f3a32}
+      .b {font-weight:600;font-size:19px}.s {font-size:15px;fill:#46645a}.mono {font:15px Menlo,monospace}
+      .wire {stroke:#0a7461;stroke-width:1.7;fill:none;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="720" height="258" rx="12" fill="#eef3ea"/>
+  <rect width="720" height="258" rx="12" fill="url(#dot)" opacity=".63"/>
+  <g fill="#fcfdf9" stroke="#5a897a" stroke-width="1.4">
+    <rect x="37" y="88" width="150" height="82" rx="11"/>
+    <rect x="523" y="88" width="160" height="82" rx="11"/>
+    <rect x="285" y="76" width="150" height="106" rx="14" fill="#0d574c" stroke="#0d574c"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="112" y="120" class="b">模型</text><text x="112" y="147" class="s">选择下一步</text>
+    <text x="603" y="120" class="b">工具</text><text x="603" y="147" class="s">查状态 · 算总价</text>
+    <text x="360" y="123" class="b" style="fill:#fff">Go 宿主</text>
+    <text x="360" y="150" style="fill:#ccebdc">校验 · 授权 · 回填</text>
+    <text x="234" y="94" class="s">请求动作</text>
+    <text x="480" y="94" class="s">执行</text>
+    <text x="234" y="174" class="s">带回结果</text>
+    <text x="480" y="174" class="s">返回</text>
+    <text x="360" y="30" class="mono">report 3</text>
+    <text x="360" y="238" class="mono">catalog:ok | total:21</text>
+  </g>
+  <path d="M360 40V72" class="wire"/>
+  <path d="M187 108h94" class="wire"/>
+  <path d="M435 108h84" class="wire"/>
+  <path d="M523 150h-84" class="wire"/>
+  <path d="M285 150h-94" class="wire"/>
+  <path d="M360 182v33" class="wire"/>
+</svg>

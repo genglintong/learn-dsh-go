@@ -1,0 +1,816 @@
+[
+  {
+    "name": "ordered",
+    "body": {
+      "data": [
+        {
+          "id": "deepseek-flash",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "name": "Shop",
+          "input_modalities": [
+            "image",
+            "audio",
+            "text",
+            "image"
+          ],
+          "context_window": 1024,
+          "max_output_tokens": 4096,
+          "client_metadata": {
+            "deepseek-harness": {
+              "badge": {
+                "text": {
+                  "en": " New ",
+                  "zh": "新版"
+                },
+                "tone": "success"
+              }
+            }
+          }
+        },
+        null,
+        {
+          "id": "deepseek-flash"
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "api_capabilities": {
+            "anthropic_messages": {
+              "system_prompt_update": "in-history",
+              "tool_update": "in-history"
+            }
+          }
+        },
+        {
+          "id": "new",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "input_modalities": [
+            "text"
+          ],
+          "max_output_tokens": 128
+        },
+        {},
+        42
+      ]
+    },
+    "expect": {
+      "offered": [
+        "deepseek-flash",
+        "deepseek-v4-pro",
+        "new"
+      ],
+      "resolution": [
+        "deepseek-flash",
+        "deepseek-v4-pro",
+        "new"
+      ],
+      "skipped": 4,
+      "models": {
+        "deepseek-flash": {
+          "name": "Shop",
+          "inputModalities": [
+            "image",
+            "text"
+          ],
+          "contextWindow": 1024,
+          "maxTokens": 2048,
+          "imageTargetBytes": 2097152,
+          "toolUpdate": "addition-only",
+          "systemPromptUpdate": "in-history"
+        },
+        "deepseek-v4-pro": {
+          "toolUpdate": "in-history",
+          "systemPromptUpdate": "in-history"
+        },
+        "new": {
+          "maxTokens": 128,
+          "inputModalities": [
+            "text"
+          ]
+        }
+      },
+      "badges": {
+        "deepseek-flash": {
+          "text": {
+            "en": "New",
+            "zh": "新版"
+          },
+          "tone": "success"
+        }
+      }
+    }
+  },
+  {
+    "name": "gates",
+    "body": {
+      "data": [
+        {
+          "id": "unknown",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          }
+        },
+        {
+          "id": "future",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.2.3"
+            }
+          }
+        },
+        {
+          "id": "next",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.2.3-alpha.4"
+            }
+          }
+        },
+        {
+          "id": "this",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.2.3-alpha.3"
+            }
+          }
+        },
+        {
+          "id": "past",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.2.3-alpha.2"
+            }
+          }
+        },
+        {
+          "id": "broken",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.2"
+            }
+          }
+        },
+        {
+          "id": "bad-type",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": 1
+            }
+          }
+        },
+        {
+          "id": "third",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "other": {
+              "min_version": "0.0.1"
+            }
+          }
+        },
+        {
+          "id": "missing",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": null
+        },
+        {
+          "id": "deepseek-v4-pro"
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          }
+        },
+        {
+          "id": "deepseek-flash",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {}
+          }
+        }
+      ]
+    },
+    "expect": {
+      "offered": [
+        "this",
+        "past",
+        "deepseek-flash"
+      ],
+      "resolution": [
+        "this",
+        "past",
+        "deepseek-flash",
+        "deepseek-v4-pro"
+      ],
+      "skipped": 1,
+      "refusals": {
+        "unknown": "MODEL_UNSUPPORTED",
+        "future": "CLIENT_UPGRADE_REQUIRED",
+        "next": "CLIENT_UPGRADE_REQUIRED",
+        "broken": "MODEL_UNSUPPORTED",
+        "bad-type": "MODEL_UNSUPPORTED",
+        "third": "MODEL_UNSUPPORTED",
+        "missing": "MODEL_UNSUPPORTED",
+        "deepseek-v4-pro": "MODEL_UNSUPPORTED"
+      }
+    }
+  },
+  {
+    "name": "modalities",
+    "body": {
+      "data": [
+        {
+          "id": "missing",
+          "api_capabilities": {},
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          }
+        },
+        {
+          "id": "empty",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "input_modalities": []
+        },
+        {
+          "id": "unsupported",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "input_modalities": [
+            "audio"
+          ]
+        },
+        {
+          "id": "no-text",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "output_modalities": [
+            "image"
+          ]
+        },
+        {
+          "id": "invalid",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "context_window": 0
+        },
+        {
+          "id": "unsafe",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "max_output_tokens": 9007199254740992
+        },
+        {
+          "id": "array",
+          "api_capabilities": {
+            "anthropic_messages": []
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          }
+        },
+        {
+          "id": "decimal",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "max_output_tokens": 1.5
+        },
+        {
+          "id": "defined",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "input_modalities": [
+            "image"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "offered": [
+        "defined"
+      ],
+      "resolution": [
+        "defined",
+        "deepseek-flash",
+        "deepseek-v4-pro"
+      ],
+      "refusals": {
+        "missing": "MODEL_UNSUPPORTED",
+        "empty": "MODEL_UNSUPPORTED",
+        "unsupported": "MODEL_UNSUPPORTED",
+        "no-text": "MODEL_UNSUPPORTED",
+        "invalid": "MODEL_UNSUPPORTED",
+        "unsafe": "MODEL_UNSUPPORTED",
+        "array": "MODEL_UNSUPPORTED",
+        "decimal": "MODEL_UNSUPPORTED"
+      },
+      "models": {
+        "defined": {
+          "inputModalities": [
+            "image"
+          ],
+          "imageTargetBytes": 2097152
+        }
+      }
+    }
+  },
+  {
+    "name": "metadata",
+    "body": {
+      "data": [
+        {
+          "id": "short",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "client_metadata": {
+            "deepseek-harness": {
+              "badge": {
+                "text": " small ",
+                "tone": "other"
+              }
+            }
+          }
+        },
+        {
+          "id": "accent",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "client_metadata": {
+            "deepseek-harness": {
+              "badge": {
+                "text": "éééééééééééé",
+                "tone": "info"
+              }
+            }
+          }
+        },
+        {
+          "id": "newline",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "client_metadata": {
+            "deepseek-harness": {
+              "badge": {
+                "text": "ok\n"
+              }
+            }
+          }
+        },
+        {
+          "id": "long",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "client_metadata": {
+            "deepseek-harness": {
+              "badge": {
+                "text": "1234567890123"
+              }
+            }
+          }
+        },
+        {
+          "id": "blank",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "client_metadata": {
+            "deepseek-harness": {
+              "badge": {
+                "text": "‍"
+              }
+            }
+          }
+        },
+        {
+          "id": "no-en",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "client_metadata": {
+            "deepseek-harness": {
+              "badge": {
+                "text": {
+                  "zh": "好"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "bad-locale",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "client_metadata": {
+            "deepseek-harness": {
+              "badge": {
+                "text": {
+                  "en": "ok",
+                  "zh-CN": "好"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "direction",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "client_metadata": {
+            "deepseek-harness": {
+              "badge": {
+                "text": "‮hide"
+              }
+            }
+          }
+        },
+        {
+          "id": "family",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "client_metadata": {
+            "deepseek-harness": {
+              "badge": {
+                "text": "👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "offered": [
+        "short",
+        "accent",
+        "newline",
+        "long",
+        "blank",
+        "no-en",
+        "bad-locale",
+        "direction",
+        "family"
+      ],
+      "badges": {
+        "short": {
+          "text": "small",
+          "tone": "neutral"
+        },
+        "accent": {
+          "text": "éééééééééééé",
+          "tone": "info"
+        },
+        "family": {
+          "text": "👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧",
+          "tone": "neutral"
+        }
+      }
+    }
+  },
+  {
+    "name": "overrides",
+    "body": {
+      "data": [
+        {
+          "id": "deepseek-flash",
+          "api_capabilities": {
+            "anthropic_messages": {
+              "system_prompt_update": "unknown",
+              "tool_update": "leading-only"
+            }
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "input_modalities": [
+            "text"
+          ]
+        },
+        {
+          "id": "fresh",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "context_window": 99
+        },
+        {
+          "id": "invalid",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          }
+        },
+        {
+          "id": "text-only",
+          "api_capabilities": {
+            "anthropic_messages": {}
+          },
+          "client_requirements": {
+            "deepseek-harness": {
+              "min_version": "0.1.0"
+            }
+          },
+          "input_modalities": [
+            "text",
+            "image"
+          ]
+        }
+      ]
+    },
+    "overrides": {
+      "fresh": {
+        "contextWindow": 77,
+        "maxTokens": 3000,
+        "inputModalities": [
+          "image"
+        ],
+        "imagePixelBudget": "low"
+      },
+      "invalid": {
+        "imageTargetBytes": 9000
+      },
+      "absent": {
+        "name": "stale"
+      },
+      "deepseek-v4-pro": {
+        "contextWindow": 511
+      },
+      "text-only": {
+        "inputModalities": [
+          "text"
+        ]
+      }
+    },
+    "expect": {
+      "offered": [
+        "deepseek-flash",
+        "fresh",
+        "invalid",
+        "text-only"
+      ],
+      "resolution": [
+        "deepseek-flash",
+        "fresh",
+        "invalid",
+        "text-only",
+        "deepseek-v4-pro"
+      ],
+      "models": {
+        "deepseek-flash": {
+          "imageTargetBytes": null,
+          "inputModalities": [
+            "text"
+          ],
+          "systemPromptUpdate": null,
+          "toolUpdate": null
+        },
+        "fresh": {
+          "contextWindow": 77,
+          "maxTokens": 3000,
+          "imagePixelBudget": "low",
+          "imageTargetBytes": 2097152
+        },
+        "invalid": {
+          "imageTargetBytes": null
+        },
+        "deepseek-v4-pro": {
+          "contextWindow": 511
+        },
+        "text-only": {
+          "inputModalities": [
+            "text"
+          ],
+          "imageTargetBytes": null
+        }
+      },
+      "overrideErrors": 2
+    }
+  },
+  {
+    "name": "fallback",
+    "overrides": {
+      "deepseek-v4-pro": {
+        "contextWindow": 2048
+      },
+      "unlisted": {
+        "name": "never"
+      }
+    },
+    "expect": {
+      "offered": [
+        "deepseek-flash",
+        "deepseek-v4-pro"
+      ],
+      "resolution": [
+        "deepseek-flash",
+        "deepseek-v4-pro"
+      ],
+      "models": {
+        "deepseek-v4-pro": {
+          "contextWindow": 2048
+        },
+        "deepseek-flash": {
+          "inputModalities": [
+            "text",
+            "image"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "none-offered",
+    "body": {
+      "data": [
+        {
+          "id": "deepseek-v4-pro"
+        }
+      ]
+    },
+    "expect": {
+      "offered": [],
+      "resolution": [
+        "deepseek-flash",
+        "deepseek-v4-pro"
+      ],
+      "refusals": {
+        "deepseek-v4-pro": "MODEL_UNSUPPORTED"
+      }
+    }
+  },
+  {
+    "name": "invalid-0",
+    "body": {},
+    "expect": {
+      "failure": "INVALID_RESPONSE"
+    }
+  },
+  {
+    "name": "invalid-1",
+    "body": {
+      "data": []
+    },
+    "expect": {
+      "failure": "INVALID_RESPONSE"
+    }
+  },
+  {
+    "name": "invalid-2",
+    "body": {
+      "data": [
+        {
+          "id": ""
+        },
+        null,
+        1
+      ]
+    },
+    "expect": {
+      "failure": "INVALID_RESPONSE"
+    }
+  }
+]

@@ -12,6 +12,8 @@ func ConfiguredTools(config string) ([]Tool, error) {
 	var tools []Tool
 	for _, name := range strings.Split(config, ",") {
 		switch name {
+		case "workbench":
+			tools = append(tools, NewWorkbench().Tools()...)
 		case "catalog-label":
 			tools = append(tools, numberTool("catalog_label", "Label a catalog ID", "id",
 				func(id int) string { return "label:" + strconv.Itoa(id) }))

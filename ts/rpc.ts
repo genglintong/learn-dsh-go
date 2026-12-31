@@ -18,9 +18,7 @@ function validID(id: unknown): id is ID {
   return id === null || typeof id === 'string' || Number.isSafeInteger(id);
 }
 
-const maxFrame = 1024 * 1024;
-
-export async function* inputFrames(includeUnterminated = true): AsyncGenerator<Buffer> {
+export async function* inputFrameBatches(includeUnterminated: boolean, maxFrame: number): AsyncGenerator<Buffer[]> {
   let chunks: Buffer[] = [];
   let size = 0;
 
@@ -43,21 +41,32 @@ export async function* inputFrames(includeUnterminated = true): AsyncGenerator<B
   try {
     for await (const chunk of process.stdin) {
       const bytes: Buffer = chunk;
+      const frames: Buffer[] = [];
       let start = 0;
       for (;;) {
         const end = bytes.indexOf(0x0a, start);
         if (end === -1) break;
-        collect(bytes.subarray(start, end));
-        yield finish();
+        try {
+          collect(bytes.subarray(start, end));
+          frames.push(finish());
+        } catch (error) {
+          if (frames.length) yield frames;
+          throw error;
+        }
         start = end + 1;
       }
+      if (frames.length) yield frames;
       collect(bytes.subarray(start));
     }
-    if (size && includeUnterminated) yield finish();
+    if (size && includeUnterminated) yield [finish()];
   } catch (error) {
     if (error instanceof Failure) throw error;
     throw new Failure('rpc_input');
   }
+}
+
+export async function* inputFrames(includeUnterminated = true, maxFrame = 1024 * 1024): AsyncGenerator<Buffer> {
+  for await (const frames of inputFrameBatches(includeUnterminated, maxFrame)) yield* frames;
 }
 
 async function write(frame: Response | Progress): Promise<void> {

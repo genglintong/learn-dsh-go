@@ -1,0 +1,144 @@
+{
+  "base": {
+    "id": "store",
+    "name": "Store",
+    "order": 2,
+    "description": "Browse shelves",
+    "plugins": [
+      {
+        "id": "stock",
+        "name": "cordis:merch",
+        "config": {
+          "tool": "stock"
+        }
+      }
+    ]
+  },
+  "alt": {
+    "id": "gift",
+    "order": 1,
+    "plugins": [
+      {
+        "id": "stock",
+        "name": "cordis:merch",
+        "config": {
+          "tool": "toy"
+        }
+      }
+    ]
+  },
+  "renew": {
+    "id": "store",
+    "order": 2,
+    "plugins": [
+      {
+        "id": "stock",
+        "name": "cordis:merch",
+        "config": {
+          "tool": "price"
+        }
+      }
+    ]
+  },
+  "mixed": {
+    "id": "mixed",
+    "plugins": [
+      {
+        "id": "outer",
+        "name": "cordis:group",
+        "group": true,
+        "config": [
+          {
+            "id": "stock",
+            "name": "cordis:merch",
+            "config": {
+              "tool": "card"
+            }
+          },
+          {
+            "id": "extra",
+            "name": "cordis:merch",
+            "config": {
+              "tool": "box"
+            },
+            "disabled": true
+          }
+        ]
+      }
+    ]
+  },
+  "broken": {
+    "id": "bad",
+    "plugins": [
+      {
+        "id": "g",
+        "name": "cordis:group",
+        "group": true,
+        "config": [
+          {}
+        ]
+      }
+    ]
+  },
+  "views": [
+    {
+      "entryId": "stock",
+      "moduleName": "cordis:merch",
+      "enabled": true,
+      "fiberState": 2
+    },
+    {
+      "entryId": "extra",
+      "moduleName": "cordis:merch",
+      "enabled": false
+    }
+  ],
+  "invalid": [
+    [
+      {},
+      "the composition must be a top-level list of plugin rows"
+    ],
+    [
+      [
+        {}
+      ],
+      "row 1 names no plugin (a \"name\" string is required)"
+    ],
+    [
+      [
+        null
+      ],
+      "row 1 is not a plugin row (expected a map with a \"name\")"
+    ],
+    [
+      [
+        {
+          "name": "group",
+          "group": true,
+          "config": null
+        }
+      ],
+      "group row 1 must hold a list of plugin rows"
+    ]
+  ],
+  "events": [
+    {
+      "type": "agent-preset/selected",
+      "data": {
+        "agentPreset": "gift"
+      }
+    },
+    {
+      "type": "turn/start",
+      "data": {
+        "turn": 1
+      }
+    },
+    {
+      "type": "turn/end",
+      "data": {
+        "turn": 1
+      }
+    }
+  ]
+}

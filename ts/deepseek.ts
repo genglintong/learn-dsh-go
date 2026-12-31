@@ -5,7 +5,9 @@ import type { ToolCall, ToolDefinition } from './tools.js';
 export class DeepSeek implements Model {
   private readonly endpoint: string;
 
-  constructor(base: string, private readonly model: string, private readonly key: string) {
+  constructor(base: string, private readonly model: string, private readonly key: string,
+    private readonly provider: 'deepseek' | 'chat-completions' = 'deepseek') {
+    if (!base && provider === 'chat-completions') throw new Failure('invalid_config');
     let url: URL;
     try {
       url = new URL(base || 'https://api.deepseek.com');
@@ -20,17 +22,20 @@ export class DeepSeek implements Model {
     this.endpoint = url.toString().replace(/\/+$/, '') + '/chat/completions';
   }
 
-  async complete(messages: readonly Message[], tools: readonly ToolDefinition[]): Promise<Message> {
+  async complete(messages: readonly Message[], tools: readonly ToolDefinition[], signal?: AbortSignal): Promise<Message> {
     let response: Response;
+    const timeout = AbortSignal.timeout(20_000);
     try {
       response = await fetch(this.endpoint, {
-        method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(20_000),
+        method: 'POST', redirect: 'manual', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers: { Authorization: 'Bearer ' + this.key, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
         body: JSON.stringify({
           model: this.model,
-          messages: messages.map(({ is_error: _isError, assistant_blocks: _nativeBlocks, ...message }) => message),
+          messages: messages.map(({ is_error: _isError, assistant_blocks: _nativeBlocks,
+            assistant_replay_model: _nativeModel, sdk_context: _sdkContext, user_text_blocks: _userBlocks,
+            user_content_blocks: _userContent, tool_content_blocks: _toolContent, ...message }) => message),
           ...(tools.length ? { tools } : {}),
-          stream: true, thinking: { type: 'disabled' },
+          stream: true, ...(this.provider === 'deepseek' ? { thinking: { type: 'disabled' } } : {}),
         }),
       });
     } catch {

@@ -1,0 +1,28 @@
+{
+  "upstream": "841f76d3c51966375ebed9b25512ebce4ac02079",
+  "prompt": "report 3",
+  "calls": [
+    { "id": "call-1", "name": "catalog_status", "args": {} },
+    { "id": "call-2", "name": "catalog_total", "args": {"quantity":3} }
+  ],
+  "cases": [
+    {
+      "profile": "default",
+      "visible": ["catalog_status", "catalog_total"],
+      "entered": ["catalog_status", "catalog_total"],
+      "replies": [
+        { "id": "call-1", "course": "catalog:ok", "original": "catalog:ok" },
+        { "id": "call-2", "course": "total:21", "original": "total:21" }
+      ]
+    },
+    {
+      "profile": "status-only",
+      "visible": ["catalog_status"],
+      "entered": ["catalog_status"],
+      "replies": [
+        { "id": "call-1", "course": "catalog:ok", "original": "catalog:ok" },
+        { "id": "call-2", "course": "tool_denied", "original": "Error: unknown tool \"catalog_total\"", "originalCode": "UNKNOWN_TOOL" }
+      ]
+    }
+  ]
+}

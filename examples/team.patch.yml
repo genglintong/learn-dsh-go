@@ -1,0 +1,24 @@
+- insert:
+    - id: subagent
+      name: "@deepseek-ai/dsh-subagent"
+    - id: subagent-spawn-in-process
+      name: "@deepseek-ai/dsh-subagent-spawn-in-process"
+    - id: subagent-fork-in-process
+      name: "@deepseek-ai/dsh-subagent-fork-in-process"
+      config: {providerName: fork}
+    - id: tool-subagent
+      name: "@deepseek-ai/dsh-tool-subagent"
+      config: {provider: spawn, toolName: subagent}
+    - id: tool-subagent-fork
+      name: "@deepseek-ai/dsh-tool-subagent"
+      config: {provider: fork, toolName: subagent_fork}
+    - id: session-query-sqlite
+      name: "@deepseek-ai/dsh-session-query-sqlite"
+      config: {path: ":memory:", openAt: never}
+    - id: tool-subagent-control
+      name: "@deepseek-ai/dsh-tool-subagent-control"
+    - id: agent-team
+      name: "@deepseek-ai/dsh-agent-team"
+      config: {defaultEnabled: true, maxTasks: 256}
+    - id: tool-agent-team
+      name: "@deepseek-ai/dsh-tool-agent-team"

@@ -87,7 +87,7 @@ func dispatchRPC(ctx context.Context, line []byte, app harness.App, encoder *jso
 					return nil
 				}
 			}
-			result, err = app.RunObserved(ctx, prompt, session, observe)
+			result, err = runCourse(ctx, app, prompt, session, observe)
 		}
 	case "replay":
 		session, sessionOK := nonemptyString(params["session"])

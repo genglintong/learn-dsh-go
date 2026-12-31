@@ -1,0 +1,8 @@
+- insert:
+    - id: subagent
+      name: "@deepseek-ai/dsh-subagent"
+    - id: subagent-spawn-in-process
+      name: "@deepseek-ai/dsh-subagent-spawn-in-process"
+    - id: tool-subagent
+      name: "@deepseek-ai/dsh-tool-subagent"
+      config: {provider: spawn, toolName: subagent}

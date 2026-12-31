@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="332" viewBox="0 0 760 332" role="img" aria-labelledby="title desc">
+  <title id="title">一个回合里的两次模型请求</title>
+  <desc id="desc">第一次模型请求携带一条用户消息，助手要求执行两个工具。两条结果按 ID 回填后，第二次请求携带四条消息，得到第五条最终答复。</desc>
+  <defs>
+    <marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 8 4 0 8Z" fill="#14675c"/></marker>
+    <style>
+      text{font:16px "PingFang SC","Noto Sans CJK SC",sans-serif;fill:#192f2c}
+      .label{font-weight:600;letter-spacing:1px}.num{fill:#14675c;font:15px monospace}.lite{fill:#526762;font-size:14px}
+      .flow{stroke:#14675c;stroke-width:1.6;marker-end:url(#end);fill:none}
+    </style>
+  </defs>
+  <rect width="760" height="332" rx="12" fill="#f3f6ef"/>
+  <g text-anchor="middle" class="label">
+    <text x="55" y="34" class="lite">消息</text>
+    <text x="142" y="34" class="label">Go 宿主</text>
+    <text x="425" y="34" class="label">模型</text>
+    <text x="690" y="34" class="label">工具</text>
+  </g>
+  <path d="M142 50v253M425 50v253M690 50v253" stroke="#99b7a9" stroke-dasharray="4 4"/>
+  <path stroke="#d0ded5" d="M24 48H736M24 149H736M24 238H736"/>
+  <path class="flow" d="M142 91h282M425 135H143M142 170h547M690 196H143M690 225H143M142 270h282M425 309H143"/>
+  <g text-anchor="middle">
+    <text x="283" y="81">第 1 次请求 · 带 1 条</text>
+    <text x="283" y="125">要求查状态、算总价</text>
+    <text x="550" y="164" class="lite">先检查整批，再依次执行</text>
+    <text x="416" y="190">call-1　catalog:ok</text>
+    <text x="416" y="219">call-2　total:21</text>
+    <text x="283" y="260">第 2 次请求 · 带 4 条</text>
+    <text x="283" y="301">catalog:ok | total:21</text>
+  </g>
+  <g text-anchor="middle"><text x="55" y="93" class="num">1</text><text x="55" y="137" class="num">2</text><text x="55" y="198" class="num">3</text><text x="55" y="227" class="num">4</text><text x="55" y="311" class="num">5</text></g>
+</svg>

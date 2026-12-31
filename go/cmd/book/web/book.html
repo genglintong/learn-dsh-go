@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}} · DSH Go 实作课</title>
+<link rel="stylesheet" href="/web/style.css">
+<script src="/web/reader.js" defer></script>
+<script src="/web/compare.js" defer></script>
+<script src="/web/lab.js" defer></script>
+</head>
+<body data-number="{{.Number}}" data-sample="{{.Sample}}" {{if .Example}}data-example="{{.Example}}" data-deep="{{.Deep}}" data-deep-package="{{.DeepPackage}}"{{end}}>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.7"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="m7 5 11 7-11 7Z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24"><path d="M3.5 11a8.3 8.3 0 1 1 2 7.1M3.5 4.5V11H10"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="i-lab" viewBox="0 0 24 24"><path d="M4 12h4l3-8 4 16 3-8h3"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></symbol>
+</svg>
+<a href="#read" class="skip">跳到正文</a>
+<header class="mast">
+ <div class="mast-inner">
+   <button type="button" id="menu" aria-label="课程目录" aria-controls="nav" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
+   <a class="brand" href="/book/README.md">
+     <svg class="mark" viewBox="0 0 36 36" aria-hidden="true">
+       <rect width="36" height="36" rx="10" fill="currentColor" stroke="none"/>
+       <path d="m8 10 8 8-8 8m10-1h10" stroke="#fffdf6" stroke-width="3"/>
+       <circle cx="26" cy="11" r="3" fill="#a7e1ab" stroke="none"/>
+     </svg>
+     <strong>DSH</strong><span>Go 实作课</span>
+   </a>
+   <nav class="toplinks" aria-label="教材">
+    <a href="/book/README.md" {{if eq .Area "Go 主线"}}aria-current="true"{{end}}>主线教程</a>
+    <a href="/docs/lessons/README.md" {{if eq .Area "100 小课"}}aria-current="true"{{end}}>100 小课</a>
+    <a href="/docs/labs/sdk-parity.md" {{if eq .Area "进阶实验"}}aria-current="true"{{end}}>SDK 实验</a>
+   </nav>
+   <button type="button" id="search" aria-label="搜索全书"><svg><use href="#i-search"/></svg><span>搜索全书</span><kbd>⌘ K</kbd></button>
+   <a class="upstream" href="https://github.com/deepseek-ai/deepseek-harness/tree/841f76d3c51966375ebed9b25512ebce4ac02079" target="_blank" rel="noreferrer">原版 DSH<svg><use href="#i-ext"/></svg></a>
+   <button type="button" id="panel" aria-label="切换运行实验" aria-controls="lab"><svg><use href="#i-panel"/></svg><span>运行实验</span></button>
+ </div>
+</header>
+<div id="shade" hidden></div>
+<div class="layout">
+<aside id="nav" aria-label="课程目录">
+ <div class="side-head">
+  <a href="/book/README.md">学习目录</a><output id="progress">0 / {{.Total}}</output>
+  <button type="button" aria-label="关闭目录" class="close-drawer"><svg><use href="#i-close"/></svg></button>
+ </div>
+ <progress id="progressBar" max="{{.Total}}" value="0" aria-label="已完成章节"></progress>
+ <a class="intro-link" href="/book/README.md" {{if .Home}}aria-current="page"{{end}}><svg><use href="#i-list"/></svg>导读与准备</a>
+ <nav id="chapters" aria-label="Go 主线">
+ {{range .Groups}}
+ <section><h2>{{.Title}}</h2>
+ {{range .Links}}<a href="{{.URL}}" class="chapter-link" data-num="{{.Number}}" {{if eq .URL $.URL}}aria-current="page"{{end}}><span>{{.Number}}</span>{{.Title}}<svg><use href="#i-check"/></svg></a>{{end}}
+ </section>
+ {{end}}
+ </nav>
+ <section class="more">
+   <h2>延伸阅读</h2>
+   <a href="/book/cart.md" {{if eq .Sample "cart"}}aria-current="page"{{end}}>独立实战 · 双商品报价</a>
+   <a href="/docs/lessons/README.md">100 小课</a>
+   <a href="/docs/labs/sdk-parity.md">SDK 实验</a>
+   <a href="/docs/original-dsh.md">原版逐步对照</a>
+   <a href="/docs/parity.md">功能差异与证据</a>
+   <a href="/docs/teaching-research.md">课程设计调研</a>
+   <a href="/book/reading.md">Go 与原版对照</a>
+   <a href="/book/prove.md">反向练习，自己写测试</a>
+   <a href="/README.md">仓库说明</a>
+ </section>
+</aside>
+<main id="read" class="{{if .Home}}home{{else if .Number}}chapter{{else}}reference{{end}}">
+ <div class="kicker"><i></i>{{if .Home}}DEEPSEEK HARNESS <span>/</span> 从零实现{{else if .Number}}第 {{.Number}} 章 <span>/</span> GO 实作{{else}}{{.Area}}{{end}}</div>
+ <h1>{{.Title}}</h1>
+ {{if .Example}}<div class="chapter-tools" aria-label="本章源码">
+     <button data-tab="start"><svg><use href="#i-code"/></svg>练习起点</button>
+     <button data-tab="test">失败用例</button>
+     <button data-tab="solution">Go 实现</button>
+ </div>{{end}}
+ {{if .Code}}<pre id="direct-source"><code>{{.Code}}</code></pre>{{else}}
+ <article>{{.Body}}</article>
+ {{end}}
+ {{if .Number}}<footer class="finish">
+    <button type="button" id="finish" aria-pressed="false"><svg><use href="#i-check"/></svg><span>标记本章完成</span></button>
+    <span>进度只保存在此浏览器</span>
+ </footer>{{end}}
+</main>
+<aside id="lab" aria-label="运行实验与本页目录">
+ <div class="labnav">
+   <button data-pane="playground" aria-pressed="true"><svg><use href="#i-lab"/></svg>运行实验</button>
+   {{if .Headings}}<button data-pane="contents" aria-pressed="false">本页目录</button>{{end}}
+   <button type="button" aria-label="关闭实验" class="close-drawer"><svg><use href="#i-close"/></svg></button>
+ </div>
+ <nav id="contents" aria-label="本页目录" hidden>{{range .Headings}}<a href="{{.URL}}">{{.Title}}</a>{{end}}</nav>
+ <section id="playground">
+   <div class="pick">
+     <label for="sample">选择场景</label>
+     <select id="sample">
+       {{range .Groups}}
+       <optgroup label="{{.Title}}">
+         {{range .Links}}<option value="{{.Sample}}">{{.Caption}}</option>{{end}}
+       </optgroup>
+       {{end}}
+       <optgroup label="追加对照">
+         <option value="cart">双商品报价</option>
+         <option value="hello">单次问答</option>
+         <option value="loop">触发轮次上限</option>
+       </optgroup>
+     </select>
+     <select id="verdict" hidden aria-label="报价方式">
+       <option value="ok">正常报价</option>
+       <option value="guess">直接猜中</option>
+       <option value="extra">夹带请求</option>
+       <option value="wrong">虚报总价</option>
+     </select>
+     <select id="condition" hidden aria-label="实验条件"></select>
+     <select id="outcome" hidden aria-label="子任务交付情况">
+       <option value="complete">正常交付</option>
+       <option value="missing">缺少交付</option>
+       <option value="mismatch">说法矛盾</option>
+       <option value="partial">长度截断</option>
+     </select>
+     <div id="param" class="stepper">
+       <span id="param-name">数量</span>
+       <button id="down" aria-label="减一">−</button>
+       <input id="qty" type="number" inputmode="numeric" min="0" max="101" value="3" aria-labelledby="param-name">
+       <button id="up" aria-label="加一">+</button>
+     </div>
+   </div>
+   <div id="cancel-clock" hidden>
+     <label for="cancel-ms">用户撤销时刻</label>
+     <output for="cancel-ms" id="cancel-time"></output>
+     <input id="cancel-ms" type="range" min="0" max="81" value="81" step="1">
+     <div><span>0</span><span>25 ms 预算</span><span>不撤销</span></div>
+   </div>
+   <div class="live"><span><i></i>本机 Go</span><code id="prompt"></code></div>
+   <div class="transport" role="group" aria-label="事件控制">
+     <button id="restart" aria-label="回到开头" title="回到开头"><svg><use href="#i-replay"/></svg></button>
+     <button id="prev" aria-label="上一步" title="上一步"><svg><use href="#i-prev"/></svg></button>
+     <button id="play" aria-label="自动播放"><svg><use href="#i-play"/></svg></button>
+     <button id="next" aria-label="下一步" title="下一步"><svg><use href="#i-next"/></svg></button>
+     <output id="position"></output>
+   </div>
+   <section id="moment" aria-live="polite"></section>
+   <div class="trace-heading">执行顺序 <span>点击定位</span></div>
+   <ol id="timeline"></ol>
+   <div class="labnote"><span id="lab-detail">固定样例由本机 Go 运行，不调用外部模型。</span><a id="lab-code" href="/go/harness/runtime.go">查看 Go 源码</a></div>
+ </section>
+</aside>
+</div>
+<dialog id="finder" aria-label="搜索全书">
+  <div class="find-bar"><svg><use href="#i-search"/></svg><input id="query" type="search" autocomplete="off" placeholder="搜索章节、代码或错误码" aria-label="输入搜索词"><button data-close aria-label="关闭搜索"><svg><use href="#i-close"/></svg></button></div>
+  <div id="results"></div>
+</dialog>
+<dialog id="source" aria-label="阅读源码">
+  <div class="src-bar">
+    <strong id="filename"></strong>
+    <button id="copy-source" title="复制源码" aria-label="复制源码"><svg><use href="#i-copy"/></svg></button>
+    <button data-close aria-label="关闭源码"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div id="src-tabs"><button data-tab="start">练习起点</button><button data-tab="test">失败用例</button><button data-tab="solution">Go 实现</button></div>
+  <pre tabindex="0"><code id="code"></code></pre>
+</dialog>
+<dialog id="compare" aria-labelledby="compare-title">
+  <div class="src-bar">
+    <strong id="compare-title"></strong>
+    <div id="compare-step">
+      <button id="compare-prev" aria-label="上一步源码"><svg><use href="#i-prev"/></svg></button>
+      <output id="compare-count"></output>
+      <button id="compare-next" aria-label="下一步源码"><svg><use href="#i-next"/></svg></button>
+    </div>
+    <button data-close aria-label="关闭对照"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <p id="compare-guide" aria-live="polite"></p>
+  <div class="pair">
+    <section id="course-view">
+      <div><strong>本课 Go</strong><button id="compare-file">打开文件 <svg><use href="#i-code"/></svg></button></div>
+      <code id="compare-path"></code>
+      <pre tabindex="0" aria-label="Go 实现"><code id="course-excerpt"></code></pre>
+    </section>
+    <section>
+      <div><strong id="origin-language">原版 DSH · TypeScript</strong><a id="compare-github" target="_blank" rel="noreferrer">GitHub ↗</a></div>
+      <code id="compare-origin"></code>
+      <pre tabindex="0" aria-label="原版 DSH 源码"><code id="original-excerpt"></code></pre>
+    </section>
+  </div>
+  <footer>Learn DSH Go · 原版 841f76d © 2026 DeepSeek · <a href="/THIRD_PARTY.md" target="_blank" rel="noreferrer">教材、代码与上游许可</a></footer>
+</dialog>
+
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

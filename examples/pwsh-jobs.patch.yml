@@ -1,0 +1,15 @@
+- id: persistent-bash
+  disabled: true
+- id: persistent-pwsh
+  disabled: true
+- insert:
+    - id: pwsh-sandbox
+      name: "@deepseek-ai/dsh-pwsh-sandbox"
+      config: {timeoutMs: 60000}
+    - id: shell-env
+      name: "@deepseek-ai/dsh-shell-env"
+    - id: tool-pwsh
+      name: "@deepseek-ai/dsh-tool-pwsh"
+    - id: tool-jobs
+      name: "@deepseek-ai/dsh-tool-jobs"
+      config: {completionDelivery: quiet}

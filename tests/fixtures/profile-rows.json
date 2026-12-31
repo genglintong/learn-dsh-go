@@ -1,0 +1,458 @@
+[
+  {
+    "name": "replace",
+    "layers": [
+      [
+        {
+          "insert": [
+            {
+              "id": "a",
+              "name": "cordis:probe",
+              "config": {
+                "a": 1,
+                "b": 2
+              }
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "config": {
+            "b": 9
+          }
+        }
+      ]
+    ],
+    "rows": [
+      {
+        "id": "a",
+        "name": "cordis:probe",
+        "config": {
+          "b": 9
+        }
+      }
+    ],
+    "warnings": 0
+  },
+  {
+    "name": "latest",
+    "layers": [
+      [
+        {
+          "insert": [
+            {
+              "id": "a",
+              "name": "cordis:probe",
+              "config": {
+                "a": 1,
+                "b": 2
+              }
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "config": {
+            "b": 9
+          }
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "config": {
+            "value": "home"
+          }
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "config": {
+            "value": "overlay"
+          }
+        }
+      ]
+    ],
+    "rows": [
+      {
+        "id": "a",
+        "name": "cordis:probe",
+        "config": {
+          "value": "overlay"
+        }
+      }
+    ],
+    "warnings": 0
+  },
+  {
+    "name": "keep-flags",
+    "layers": [
+      [
+        {
+          "insert": [
+            {
+              "id": "a",
+              "name": "cordis:probe",
+              "config": {
+                "a": 1,
+                "b": 2
+              }
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "disabled": true
+        },
+        {
+          "id": "a",
+          "config": {
+            "b": 9
+          }
+        }
+      ]
+    ],
+    "rows": [
+      {
+        "id": "a",
+        "name": "cordis:probe",
+        "config": {
+          "b": 9
+        },
+        "disabled": true
+      }
+    ],
+    "warnings": 0
+  },
+  {
+    "name": "name",
+    "layers": [
+      [
+        {
+          "insert": [
+            {
+              "id": "a",
+              "name": "cordis:probe",
+              "config": {
+                "a": 1,
+                "b": 2
+              }
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "config": {
+            "b": 9
+          },
+          "name": "cordis:other"
+        }
+      ]
+    ],
+    "rows": [
+      {
+        "id": "a",
+        "name": "cordis:probe",
+        "config": {
+          "a": 1,
+          "b": 2
+        }
+      }
+    ],
+    "warnings": 1
+  },
+  {
+    "name": "unknown",
+    "layers": [
+      [
+        {
+          "insert": [
+            {
+              "id": "a",
+              "name": "cordis:probe",
+              "config": {
+                "a": 1,
+                "b": 2
+              }
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "id": "missing",
+          "disabled": true
+        }
+      ]
+    ],
+    "rows": [
+      {
+        "id": "a",
+        "name": "cordis:probe",
+        "config": {
+          "a": 1,
+          "b": 2
+        }
+      }
+    ],
+    "warnings": 1
+  },
+  {
+    "name": "nested",
+    "layers": [
+      [
+        {
+          "insert": [
+            {
+              "id": "root",
+              "group": true,
+              "name": "cordis:group",
+              "config": [
+                {
+                  "id": "a",
+                  "name": "cordis:probe",
+                  "config": {
+                    "a": 1,
+                    "b": 2
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "config": {
+            "b": 9
+          }
+        },
+        {
+          "id": "root",
+          "insert": [
+            {
+              "id": "b",
+              "name": "cordis:other"
+            }
+          ]
+        }
+      ]
+    ],
+    "rows": [
+      {
+        "id": "root",
+        "group": true,
+        "name": "cordis:group",
+        "config": [
+          {
+            "id": "a",
+            "name": "cordis:probe",
+            "config": {
+              "b": 9
+            }
+          },
+          {
+            "id": "b",
+            "name": "cordis:other"
+          }
+        ]
+      }
+    ],
+    "warnings": 0
+  },
+  {
+    "name": "not-group",
+    "layers": [
+      [
+        {
+          "insert": [
+            {
+              "id": "a",
+              "name": "cordis:probe",
+              "config": {
+                "a": 1,
+                "b": 2
+              }
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "insert": [
+            {
+              "id": "b",
+              "name": "cordis:other"
+            }
+          ]
+        }
+      ]
+    ],
+    "rows": [
+      {
+        "id": "a",
+        "name": "cordis:probe",
+        "config": {
+          "a": 1,
+          "b": 2
+        }
+      }
+    ],
+    "warnings": 1
+  },
+  {
+    "name": "duplicate",
+    "layers": [
+      [
+        {
+          "insert": [
+            {
+              "id": "a",
+              "name": "cordis:probe",
+              "config": {
+                "a": 1,
+                "b": 2
+              }
+            },
+            {
+              "id": "a",
+              "name": "cordis:other"
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "config": {
+            "b": 9
+          }
+        }
+      ]
+    ],
+    "rows": [
+      {
+        "id": "a",
+        "name": "cordis:probe",
+        "config": {
+          "a": 1,
+          "b": 2
+        }
+      },
+      {
+        "id": "a",
+        "config": {
+          "b": 9
+        },
+        "name": "cordis:other"
+      }
+    ],
+    "warnings": 0
+  },
+  {
+    "name": "re-enable",
+    "layers": [
+      [
+        {
+          "insert": [
+            {
+              "id": "a",
+              "name": "cordis:probe",
+              "config": {
+                "a": 1,
+                "b": 2
+              }
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "disabled": true
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "disabled": false
+        }
+      ]
+    ],
+    "rows": [
+      {
+        "id": "a",
+        "name": "cordis:probe",
+        "config": {
+          "a": 1,
+          "b": 2
+        },
+        "disabled": false
+      }
+    ],
+    "warnings": 0
+  },
+  {
+    "name": "order",
+    "layers": [
+      [
+        {
+          "insert": [
+            {
+              "id": "a",
+              "name": "cordis:probe",
+              "config": {
+                "a": 1,
+                "b": 2
+              }
+            },
+            {
+              "id": "b",
+              "name": "cordis:other"
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "insert": [
+            {
+              "id": "c",
+              "name": "cordis:new"
+            }
+          ]
+        }
+      ]
+    ],
+    "rows": [
+      {
+        "id": "a",
+        "name": "cordis:probe",
+        "config": {
+          "a": 1,
+          "b": 2
+        }
+      },
+      {
+        "id": "b",
+        "name": "cordis:other"
+      },
+      {
+        "id": "c",
+        "name": "cordis:new"
+      }
+    ],
+    "warnings": 0
+  }
+]

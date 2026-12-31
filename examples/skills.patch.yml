@@ -1,0 +1,15 @@
+- id: tool-fs
+  config: {read: true, readImage: true, write: true, edit: true, applyPatch: false}
+- insert:
+    - id: fs-observation-policy
+      name: "@deepseek-ai/dsh-fs-observation-policy"
+    - id: agent-instructions
+      name: "@deepseek-ai/dsh-agent-instructions"
+      config: {maxBytes: 65536}
+    - id: skill
+      name: "@deepseek-ai/dsh-skill"
+    - id: skill-filesystem
+      name: "@deepseek-ai/dsh-skill-filesystem"
+      config: {watch: false}
+    - id: tool-skill
+      name: "@deepseek-ai/dsh-tool-skill"

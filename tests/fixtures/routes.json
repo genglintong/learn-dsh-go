@@ -1,0 +1,329 @@
+{
+  "refs": [
+    [
+      "DEMO",
+      true
+    ],
+    [
+      "_",
+      true
+    ],
+    [
+      "model_2",
+      true
+    ],
+    [
+      "bad-ref",
+      false
+    ],
+    [
+      "2nd",
+      false
+    ],
+    [
+      "",
+      false
+    ],
+    [
+      "a/b",
+      false
+    ],
+    [
+      "键",
+      false
+    ]
+  ],
+  "keys": [
+    [
+      "llm/test",
+      true
+    ],
+    [
+      "model/my-provider-2",
+      true
+    ],
+    [
+      "model/-bad",
+      false
+    ],
+    [
+      "a/b/c",
+      false
+    ],
+    [
+      "p/foo_bar",
+      false
+    ],
+    [
+      "A/b",
+      false
+    ],
+    [
+      "a/",
+      false
+    ],
+    [
+      "x/.",
+      false
+    ]
+  ],
+  "routes": [
+    {
+      "name": "default",
+      "candidates": [
+        "api-key",
+        "account"
+      ],
+      "result": "api-key"
+    },
+    {
+      "name": "unknown",
+      "route": "x",
+      "candidates": [
+        "api-key",
+        "account"
+      ],
+      "result": "api-key"
+    },
+    {
+      "name": "official",
+      "route": "official",
+      "candidates": [
+        "api-key"
+      ],
+      "result": "api-key"
+    },
+    {
+      "name": "account",
+      "route": "shop",
+      "candidates": [
+        "account",
+        "api-key"
+      ],
+      "result": "account"
+    },
+    {
+      "name": "explicit-api",
+      "route": "shop",
+      "billing": "api-key",
+      "candidates": [
+        "api-key"
+      ],
+      "result": "api-key"
+    },
+    {
+      "name": "explicit-account",
+      "route": "official",
+      "billing": "account",
+      "candidates": [
+        "account"
+      ],
+      "result": "account"
+    },
+    {
+      "name": "account-only",
+      "accepts": [
+        "account"
+      ],
+      "candidates": [
+        "account"
+      ],
+      "result": "account"
+    },
+    {
+      "name": "unsupported",
+      "accepts": [
+        "account"
+      ],
+      "route": "official",
+      "candidates": [],
+      "result": "none"
+    },
+    {
+      "name": "restricted",
+      "accepts": [],
+      "candidates": [],
+      "result": "none"
+    },
+    {
+      "name": "only-key-missing",
+      "route": "official",
+      "key": "absent",
+      "candidates": [
+        "api-key"
+      ],
+      "result": "none"
+    },
+    {
+      "name": "no-key",
+      "key": "absent",
+      "candidates": [
+        "api-key",
+        "account"
+      ],
+      "result": "account"
+    },
+    {
+      "name": "no-account",
+      "route": "shop",
+      "account": false,
+      "candidates": [
+        "account",
+        "api-key"
+      ],
+      "result": "api-key"
+    },
+    {
+      "name": "neither",
+      "key": "absent",
+      "account": false,
+      "candidates": [
+        "api-key",
+        "account"
+      ],
+      "result": "none"
+    },
+    {
+      "name": "blank",
+      "key": "empty",
+      "candidates": [
+        "api-key",
+        "account"
+      ],
+      "result": "INVALID_CREDENTIAL"
+    },
+    {
+      "name": "non-ascii",
+      "key": "unicode",
+      "candidates": [
+        "api-key",
+        "account"
+      ],
+      "result": "INVALID_CREDENTIAL"
+    },
+    {
+      "name": "space-between",
+      "key": "internal",
+      "candidates": [
+        "api-key",
+        "account"
+      ],
+      "result": "INVALID_CREDENTIAL"
+    },
+    {
+      "name": "account-ahead-of-bad",
+      "route": "shop",
+      "key": "unicode",
+      "candidates": [
+        "account",
+        "api-key"
+      ],
+      "result": "account"
+    },
+    {
+      "name": "own-url",
+      "url": "https://catalog.example.invalid/pick?q=7",
+      "candidates": [
+        "api-key"
+      ],
+      "result": "api-key"
+    },
+    {
+      "name": "origin-port",
+      "url": "https://catalog.example.invalid:443/pick",
+      "candidates": [
+        "api-key"
+      ],
+      "result": "api-key"
+    },
+    {
+      "name": "wrong-port",
+      "url": "https://catalog.example.invalid:8443/pick",
+      "candidates": [],
+      "result": "none"
+    },
+    {
+      "name": "alien",
+      "url": "https://other.example.invalid/pick",
+      "candidates": [],
+      "result": "none"
+    },
+    {
+      "name": "only-account-url",
+      "url": "https://members.example.invalid/pick",
+      "candidates": [
+        "account"
+      ],
+      "result": "account"
+    },
+    {
+      "name": "both-headers",
+      "headers": [
+        "authorization",
+        "x-api-key"
+      ],
+      "candidates": [
+        "api-key",
+        "account"
+      ],
+      "result": "api-key"
+    },
+    {
+      "name": "one-header",
+      "headers": [
+        "x-api-key"
+      ],
+      "candidates": [
+        "api-key",
+        "account"
+      ],
+      "result": "api-key"
+    },
+    {
+      "name": "bad-deployment",
+      "broken": "api-key",
+      "candidates": [
+        "!api-key",
+        "account"
+      ],
+      "result": "UNRESOLVED_CONNECTION"
+    },
+    {
+      "name": "skip-broken-second",
+      "broken": "account",
+      "candidates": [
+        "api-key",
+        "!account"
+      ],
+      "result": "api-key"
+    },
+    {
+      "name": "connection-override",
+      "override": true,
+      "broken": "api-key",
+      "candidates": [
+        "api-key",
+        "account"
+      ],
+      "result": "api-key"
+    },
+    {
+      "name": "same-origin-miss",
+      "key": "absent",
+      "url": "https://catalog.example.invalid/pick?q=7",
+      "candidates": [
+        "api-key"
+      ],
+      "result": "none"
+    },
+    {
+      "name": "cancel-before-read",
+      "cancel": true,
+      "candidates": [
+        "api-key",
+        "account"
+      ],
+      "result": "cancelled"
+    }
+  ]
+}

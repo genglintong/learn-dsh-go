@@ -1,0 +1,16 @@
+{
+  "unit": {
+    "name": "basket",
+    "version": 1
+  },
+  "global": 3,
+  "tables": {
+    "prices": {
+      "A": 7,
+      "B": 8
+    },
+    "previous": {
+      "C": 1
+    }
+  }
+}

@@ -1,0 +1,9 @@
+- id: tool-fs
+  config: {read: true, readImage: true, write: false, edit: false, applyPatch: false}
+- id: tool-registry-native
+  disabled: true
+- insert:
+    - id: ptc-runtime
+      name: '@deepseek-ai/dsh-ptc-runtime-node'
+    - id: tool-registry-ptc
+      name: '@deepseek-ai/dsh-tool-registry-ptc'

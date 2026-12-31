@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AttemptWriter, attemptIdPattern, inspectAttempts, type Attempt } from './attempts.js';
+import { promptText, readUserContent, type UserContentBlock } from './attachments.js';
 import { Failure } from './errors.js';
 import type { Draft } from './runtime.js';
 
-export type Record = Draft & { version: number; revision: number; attemptId?: string };
+export type Record = Draft & { version: number; revision: number; attemptId?: string; sdkMessageId?: string };
 
 export function requireSession(session: string): void {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(session)) throw new Failure('invalid_session');
@@ -14,20 +15,49 @@ export function requireSession(session: string): void {
 const recordName = (revision: number) => String(revision).padStart(8, '0') + '.json';
 const isIOCode = (error: unknown, code: string) => (error as NodeJS.ErrnoException | null)?.code === code;
 
+function validUserContent(message: Record['messages'][number], sdk: boolean): boolean {
+  const blocks = message.user_content_blocks;
+  if (blocks === undefined) return true;
+  return message.role === 'user' && (sdk || !message.sdk_context) && message.user_text_blocks === undefined && Array.isArray(blocks) &&
+    blocks.every((block): block is UserContentBlock => readUserContent(block) !== undefined) &&
+    blocks.some(block => block.type === 'image') && promptText(blocks) === message.content;
+}
+
+function validToolContent(message: Record['messages'][number]): boolean {
+  const blocks = message.tool_content_blocks;
+  if (blocks === undefined) return true;
+  return message.role === 'tool' && !message.is_error && !!message.tool_call_id && Array.isArray(blocks) &&
+    blocks.every((block): block is UserContentBlock => readUserContent(block) !== undefined) &&
+    (blocks.length > 1 || blocks.some(block => block.type === 'image')) && promptText(blocks) === message.content;
+}
+
 function valid(record: Record | null, revision: number): record is Record {
   if (!record || record.version !== 1 || record.revision !== revision ||
+      (record.sdkMessageId != null && record.sdkMessageId !== '' &&
+       (typeof record.sdkMessageId !== 'string' || !/^msg-[0-9a-f]{32}$/.test(record.sdkMessageId))) ||
       (record.attemptId != null && record.attemptId !== '' &&
        (typeof record.attemptId !== 'string' || !attemptIdPattern.test(record.attemptId))) ||
       typeof record.text !== 'string' || !Array.isArray(record.events) || record.events.length < 2 ||
-      !Array.isArray(record.messages) || record.messages.length < 2) return false;
-  const first = record.messages[0];
-  const last = record.messages.at(-1);
-  return first?.role === 'user' && last?.role === 'assistant' && last.content === record.text &&
-    record.events[0]?.type === 'turn.started' && record.events.at(-1)?.type === 'turn.completed';
+      !Array.isArray(record.messages) || record.messages.length < 2 ||
+      !record.messages.every(message => message && validUserContent(message, !!record.sdkMessageId) && validToolContent(message)) ||
+      record.messages[0].role !== 'user' || record.events[0]?.type !== 'turn.started' ||
+      record.events.at(-1)?.type !== 'turn.completed') return false;
+  const lastAssistant = record.messages.findLastIndex(message => message.role === 'assistant');
+  if (lastAssistant < 0 || record.messages[lastAssistant].content !== record.text) return false;
+  const results = record.messages.slice(lastAssistant + 1);
+  if (!results.length) return true;
+  const calls = record.messages[lastAssistant].tool_calls;
+  return !!record.sdkMessageId && Array.isArray(calls) && calls.length === results.length
+    && new Set(calls.map(call => call?.id)).size === calls.length
+    && results.every((result, index) => {
+      const call = calls[index];
+      return call?.type === 'function' && !!call.function?.name && !!call.id
+        && result.role === 'tool' && result.tool_call_id === call.id;
+    });
 }
 
 export class Journal {
-  constructor(private readonly root: string) {}
+  constructor(readonly root: string) {}
 
   async startAttempt(session: string): Promise<AttemptWriter> {
     requireSession(session);

@@ -1,0 +1,636 @@
+{
+  "schema": {
+    "type": "object",
+    "meta": {
+      "default": {}
+    },
+    "dict": {
+      "page": {
+        "type": "object",
+        "meta": {
+          "default": {}
+        },
+        "dict": {
+          "accent": {
+            "type": "string",
+            "meta": {
+              "default": "copper",
+              "volatile": true
+            }
+          },
+          "host": {
+            "type": "string",
+            "meta": {
+              "required": true
+            }
+          }
+        }
+      },
+      "score": {
+        "type": "number",
+        "meta": {
+          "min": 1,
+          "max": 20,
+          "default": 4,
+          "volatile": true
+        }
+      },
+      "wrap": {
+        "type": "string",
+        "meta": {
+          "role": "secret",
+          "default": "ribbon",
+          "volatile": true
+        }
+      },
+      "tray": {
+        "type": "array",
+        "meta": {
+          "volatile": true,
+          "default": [
+            {
+              "name": "box",
+              "wrap": "foil"
+            }
+          ]
+        },
+        "inner": {
+          "type": "object",
+          "meta": {
+            "default": {}
+          },
+          "dict": {
+            "name": {
+              "type": "string",
+              "meta": {
+                "required": true
+              }
+            },
+            "wrap": {
+              "type": "string",
+              "meta": {
+                "role": "secret"
+              }
+            }
+          }
+        }
+      },
+      "tags": {
+        "type": "dict",
+        "meta": {
+          "default": {},
+          "volatile": true
+        },
+        "inner": {
+          "type": "string",
+          "meta": {}
+        },
+        "sKey": {
+          "type": "string",
+          "meta": {}
+        }
+      }
+    }
+  },
+  "config": {
+    "page": {
+      "host": "closed",
+      "accent": "blue"
+    },
+    "tags": {
+      "a": "a"
+    }
+  },
+  "clean": {
+    "type": "object",
+    "meta": {
+      "default": {}
+    },
+    "dict": {
+      "page": {
+        "type": "object",
+        "meta": {
+          "default": {}
+        },
+        "dict": {
+          "accent": {
+            "type": "string",
+            "meta": {
+              "default": "copper"
+            }
+          }
+        }
+      },
+      "score": {
+        "type": "number",
+        "meta": {
+          "min": 1,
+          "max": 20,
+          "default": 4
+        }
+      },
+      "wrap": {
+        "type": "string",
+        "meta": {
+          "role": "secret"
+        }
+      },
+      "tray": {
+        "type": "array",
+        "meta": {
+          "default": [
+            {
+              "name": "box"
+            }
+          ]
+        },
+        "inner": {
+          "type": "object",
+          "meta": {
+            "default": {}
+          },
+          "dict": {
+            "name": {
+              "type": "string",
+              "meta": {
+                "required": true
+              }
+            },
+            "wrap": {
+              "type": "string",
+              "meta": {
+                "role": "secret"
+              }
+            }
+          }
+        }
+      },
+      "tags": {
+        "type": "dict",
+        "meta": {
+          "default": {}
+        },
+        "inner": {
+          "type": "string",
+          "meta": {}
+        },
+        "sKey": {
+          "type": "string",
+          "meta": {}
+        }
+      }
+    }
+  },
+  "base": {
+    "page": {
+      "accent": "blue"
+    },
+    "score": 4,
+    "tray": [
+      {
+        "name": "box"
+      }
+    ],
+    "tags": {
+      "a": "a"
+    }
+  },
+  "secretPaths": [
+    {
+      "path": [
+        "wrap"
+      ],
+      "set": true
+    },
+    {
+      "path": [
+        "tray",
+        "0",
+        "wrap"
+      ],
+      "set": true
+    }
+  ],
+  "initial": {
+    "provider": "sample",
+    "model": "store",
+    "reasoningEffort": "low"
+  },
+  "model": {
+    "type": "object",
+    "meta": {
+      "default": {}
+    },
+    "dict": {
+      "provider": {
+        "type": "string",
+        "meta": {
+          "required": true,
+          "volatile": true
+        }
+      },
+      "model": {
+        "type": "string",
+        "meta": {
+          "required": true,
+          "volatile": true
+        }
+      },
+      "reasoningEffort": {
+        "type": "string",
+        "meta": {
+          "volatile": true
+        }
+      }
+    }
+  },
+  "paths": [
+    {
+      "op": "set",
+      "path": [
+        "tray",
+        "0",
+        "name"
+      ],
+      "value": "pot"
+    },
+    {
+      "op": "set",
+      "path": [
+        "tray",
+        "1"
+      ],
+      "value": {
+        "name": "cup"
+      }
+    },
+    {
+      "op": "set",
+      "path": [
+        "tags",
+        "b"
+      ],
+      "value": "extra"
+    },
+    {
+      "op": "set",
+      "path": [
+        "page",
+        "accent"
+      ],
+      "value": "red"
+    }
+  ],
+  "removed": [
+    {
+      "op": "unset",
+      "path": [
+        "tray",
+        "0"
+      ]
+    },
+    {
+      "op": "unset",
+      "path": [
+        "tags",
+        "b"
+      ]
+    },
+    {
+      "op": "unset",
+      "path": [
+        "page",
+        "accent"
+      ]
+    }
+  ],
+  "invalid": [
+    [
+      "update",
+      {
+        "score": 0
+      }
+    ],
+    [
+      "replace",
+      {
+        "score": 21
+      }
+    ],
+    [
+      "update",
+      {
+        "page": {
+          "host": "open"
+        }
+      }
+    ],
+    [
+      "replace",
+      {
+        "page": "other"
+      }
+    ],
+    [
+      "update",
+      {
+        "x": 1
+      }
+    ],
+    [
+      "update",
+      {
+        "tray": [
+          {}
+        ]
+      }
+    ],
+    [
+      "mutate",
+      [
+        {
+          "op": "unset",
+          "path": [
+            "page"
+          ]
+        }
+      ]
+    ],
+    [
+      "mutate",
+      [
+        {
+          "op": "set",
+          "path": [
+            "tray",
+            "01"
+          ],
+          "value": {
+            "name": "new"
+          }
+        }
+      ]
+    ],
+    [
+      "mutate",
+      [
+        {
+          "op": "set",
+          "path": [
+            "tray",
+            "1",
+            "name"
+          ],
+          "value": "bad"
+        }
+      ]
+    ],
+    [
+      "mutate",
+      [
+        {
+          "op": "set",
+          "path": [
+            "tray",
+            "2"
+          ],
+          "value": {
+            "name": "late"
+          }
+        }
+      ]
+    ],
+    [
+      "mutate",
+      [
+        {
+          "op": "unset",
+          "path": [
+            "tray",
+            "1"
+          ]
+        }
+      ]
+    ],
+    [
+      "mutate",
+      [
+        {
+          "op": "set",
+          "path": [
+            "score"
+          ],
+          "value": 8
+        },
+        {
+          "op": "set",
+          "path": [
+            "page",
+            "host"
+          ],
+          "value": "no"
+        }
+      ]
+    ],
+    [
+      "mutate",
+      [
+        {
+          "op": "set",
+          "path": [],
+          "value": 42
+        }
+      ]
+    ]
+  ],
+  "redactions": [
+    {
+      "node": {
+        "type": "object",
+        "meta": {
+          "default": {}
+        },
+        "dict": {
+          "items": {
+            "type": "array",
+            "meta": {},
+            "inner": {
+              "type": "string",
+              "meta": {
+                "role": "secret"
+              }
+            }
+          },
+          "boxes": {
+            "type": "dict",
+            "meta": {},
+            "inner": {
+              "type": "object",
+              "meta": {
+                "default": {}
+              },
+              "dict": {
+                "wrap": {
+                  "type": "string",
+                  "meta": {
+                    "role": "secret"
+                  }
+                }
+              }
+            }
+          },
+          "missing": {
+            "type": "object",
+            "meta": {
+              "default": {}
+            },
+            "dict": {
+              "inner": {
+                "type": "string",
+                "meta": {
+                  "role": "secret"
+                }
+              }
+            }
+          }
+        }
+      },
+      "input": {
+        "items": [
+          "card",
+          "foil"
+        ],
+        "boxes": {
+          "a": {
+            "wrap": "paper",
+            "label": "ok"
+          },
+          "b": {}
+        },
+        "key": 5
+      },
+      "output": {
+        "items": [
+          null,
+          null
+        ],
+        "boxes": {
+          "a": {
+            "label": "ok"
+          },
+          "b": {}
+        },
+        "key": 5
+      },
+      "paths": [
+        "+boxes/a/wrap",
+        "+items/0",
+        "+items/1",
+        "-boxes/b/wrap",
+        "-missing/inner"
+      ]
+    },
+    {
+      "node": {
+        "type": "union",
+        "meta": {},
+        "list": [
+          {
+            "type": "object",
+            "meta": {
+              "default": {}
+            },
+            "dict": {
+              "a": {
+                "type": "string",
+                "meta": {
+                  "role": "secret"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "meta": {
+              "default": {}
+            },
+            "dict": {
+              "b": {
+                "type": "string",
+                "meta": {
+                  "role": "secret"
+                }
+              },
+              "a": {
+                "type": "string",
+                "meta": {
+                  "role": "secret"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "input": {
+        "a": "foil",
+        "b": null,
+        "c": "public"
+      },
+      "output": {
+        "c": "public"
+      },
+      "paths": [
+        "+a",
+        "+b"
+      ]
+    },
+    {
+      "node": {
+        "type": "intersect",
+        "meta": {},
+        "list": [
+          {
+            "type": "object",
+            "meta": {
+              "default": {}
+            },
+            "dict": {
+              "a": {
+                "type": "transform",
+                "meta": {},
+                "inner": {
+                  "type": "string",
+                  "meta": {
+                    "role": "secret"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "meta": {
+              "default": {}
+            },
+            "dict": {
+              "b": {
+                "type": "string",
+                "meta": {
+                  "role": "secret"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "input": {
+        "a": false
+      },
+      "output": {},
+      "paths": [
+        "+a",
+        "-b"
+      ]
+    }
+  ]
+}

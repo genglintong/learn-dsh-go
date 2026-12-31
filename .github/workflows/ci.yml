@@ -1,0 +1,45 @@
+name: macOS course checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  course:
+    # Keep the private preparation repository free of hosted runner usage.
+    if: github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.x'
+          package-manager-cache: false
+      - name: Inspect committed sources and privacy fixtures
+        run: |
+          npm run check:privacy
+          node --test tests/privacy-test.mjs
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Check the reader and the two runtimes
+        run: |
+          npm run check:reader
+          npm run check:course
+      - name: Check Go formatting, vet and short tests
+        working-directory: go
+        run: |
+          test -z "$(gofmt -l cmd harness internal learn)"
+          go vet ./...
+          go test -short ./...

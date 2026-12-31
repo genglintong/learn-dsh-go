@@ -1,0 +1,76 @@
+[
+  {
+    "name": "first close wins and a longer durable reply adds three tokens",
+    "inputTokens": 32,
+    "durable": "abcdefghijklm",
+    "stream": [
+      { "type": "text-chunks", "time0": 1, "index": 0, "dt": [1], "texts": ["ab", "cd"] },
+      { "type": "chunk", "time": 3, "chunk": { "type": "block-end", "index": 0, "block": { "type": "text", "text": "abcd" } } },
+      { "type": "chunk", "time": 4, "chunk": { "type": "block-end", "index": 0, "block": { "type": "text", "text": "ignore a duplicate close" } } },
+      { "type": "text-chunks", "time0": 5, "index": 0, "dt": [], "texts": ["ignore a late delta"] }
+    ],
+    "streamTokens": 9,
+    "surfaceTokens": 30,
+    "totalTokens": 53
+  },
+  {
+    "name": "open text, reasoning and a tool call give a signed negative delta",
+    "inputTokens": 32,
+    "durable": "abcdefghijklm",
+    "stream": [
+      { "type": "chunk", "time": 1, "chunk": { "type": "text-delta", "index": 0, "text": "abc" } },
+      { "type": "reasoning-chunks", "time0": 2, "index": 1, "dt": [1], "texts": ["🧪", "xy"] },
+      { "type": "tool-call-chunks", "time0": 4, "index": 2, "id": "call-fixture", "name": "lookup", "dt": [1], "args": ["[\"a\"", ",1]"] }
+    ],
+    "streamTokens": 22,
+    "surfaceTokens": 30,
+    "totalTokens": 40
+  },
+  {
+    "name": "max-tokens keeps text and reasoning but excludes an unexecuted call",
+    "inputTokens": 32,
+    "durable": "abcdefghijklm",
+    "stream": [
+      { "type": "chunk", "time": 1, "chunk": { "type": "text-delta", "index": 0, "text": "abc" } },
+      { "type": "reasoning-chunks", "time0": 2, "index": 1, "dt": [1], "texts": ["🧪", "xy"] },
+      { "type": "tool-call-chunks", "time0": 4, "index": 2, "id": "call-fixture", "name": "lookup", "dt": [1], "args": ["[\"a\"", ",1]"] },
+      { "type": "chunk", "time": 6, "chunk": { "type": "finish", "reason": { "kind": "max-tokens" } } }
+    ],
+    "streamTokens": 14,
+    "surfaceTokens": 30,
+    "totalTokens": 48
+  },
+  {
+    "name": "a truncated tool-only stream and empty durable reply cost zero",
+    "inputTokens": 32,
+    "durable": "",
+    "stream": [
+      { "type": "chunk", "time": 1, "chunk": { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call-fixture", "name": "lookup", "arguments": "{}" } } },
+      { "type": "chunk", "time": 2, "chunk": { "type": "finish", "reason": { "kind": "max-tokens" } } }
+    ],
+    "streamTokens": 0,
+    "surfaceTokens": 18,
+    "totalTokens": 50
+  },
+  {
+    "name": "provider usage below the heuristic anchor falls back to current cost",
+    "inputTokens": 2,
+    "durable": "abcdefghijklm",
+    "stream": [{ "type": "text-chunks", "time0": 1, "index": 0, "dt": [], "texts": ["abcd"] }],
+    "streamTokens": 9,
+    "surfaceTokens": 30,
+    "totalTokens": 30
+  },
+  {
+    "name": "a stream-only usage report does not provide the measurement baseline",
+    "inputTokens": null,
+    "durable": "abcdefghijklm",
+    "stream": [
+      { "type": "text-chunks", "time0": 1, "index": 0, "dt": [], "texts": ["abcd"] },
+      { "type": "chunk", "time": 2, "chunk": { "type": "usage", "usage": { "inputTokens": 40, "outputTokens": 10 } } }
+    ],
+    "streamTokens": 9,
+    "surfaceTokens": 30,
+    "totalTokens": 30
+  }
+]

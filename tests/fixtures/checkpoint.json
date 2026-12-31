@@ -1,0 +1,70 @@
+{
+  "header": {
+    "id": "demo",
+    "version": 4,
+    "createdAt": 23,
+    "cwd": "/example",
+    "isSeeded": false
+  },
+  "record": {
+    "identity": {
+      "formatVersion": 4,
+      "createdAt": 23,
+      "cwd": "/example",
+      "isSeeded": false,
+      "inheritedEventCount": 0
+    },
+    "rows": {
+      "title": {
+        "ver": 1,
+        "seq": 0,
+        "val": "basket"
+      },
+      "price": {
+        "ver": 2,
+        "seq": 1,
+        "val": 7
+      },
+      "hidden": {
+        "ver": 1,
+        "seq": -1,
+        "val": 0
+      },
+      "foreign": {
+        "ver": 1,
+        "seq": 0,
+        "val": "x"
+      }
+    }
+  },
+  "events": [
+    {
+      "seq": 0,
+      "type": "label",
+      "data": {
+        "title": "basket"
+      }
+    },
+    {
+      "seq": 1,
+      "type": "add",
+      "data": {
+        "amount": 7
+      }
+    },
+    {
+      "seq": 2,
+      "type": "add",
+      "data": {
+        "amount": 1
+      }
+    },
+    {
+      "seq": 3,
+      "type": "label",
+      "data": {
+        "title": "checkout"
+      }
+    }
+  ]
+}

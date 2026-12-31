@@ -1,0 +1,13 @@
+- id: persistent-bash
+  disabled: true
+- insert:
+    - id: bash-sandbox
+      name: "@deepseek-ai/dsh-bash-sandbox"
+      config: {timeoutMs: 60000}
+    - id: shell-env
+      name: "@deepseek-ai/dsh-shell-env"
+    - id: tool-bash
+      name: "@deepseek-ai/dsh-tool-bash"
+    - id: tool-jobs
+      name: "@deepseek-ai/dsh-tool-jobs"
+      config: {completionDelivery: quiet}

@@ -1,0 +1,16 @@
+- insert:
+    - id: subagent
+      name: "@deepseek-ai/dsh-subagent"
+      config: {maxDepth: 2, maxActiveSubagents: 8}
+    - id: subagent-spawn-in-process
+      name: "@deepseek-ai/dsh-subagent-spawn-in-process"
+    - id: ptc-runtime
+      name: '@deepseek-ai/dsh-ptc-runtime-node'
+    - id: workflow-ptc
+      name: '@deepseek-ai/dsh-workflow-ptc'
+      config: {provider: spawn}
+    - id: tool-workflow
+      name: '@deepseek-ai/dsh-tool-workflow'
+    - id: tool-jobs
+      name: "@deepseek-ai/dsh-tool-jobs"
+      config: {completionDelivery: quiet}

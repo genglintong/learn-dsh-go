@@ -1,0 +1,18 @@
+- id: llm-deepseek
+  config:
+    maxTokens: 2048
+    reasoningEffort: low
+    defaultContextWindow: 32768
+    modelsTimeoutMs: 2000
+    modelsMaxAgeMs: 60000
+    models:
+      - id: store-fast
+        name: Fast
+        contextWindow: 8192
+        maxTokens: 1200
+        inputModalities: [text]
+        systemPromptUpdate: in-history
+        toolUpdate: in-history
+      - id: store-small
+        description: Small store
+        inputModalities: [text]

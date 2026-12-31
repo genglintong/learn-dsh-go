@@ -1,0 +1,2 @@
+- id: tool-fs
+  config: {read: true, readImage: true, write: false, edit: false, applyPatch: false}

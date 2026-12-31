@@ -1,0 +1,10 @@
+- id: tool-fs
+  config: {read: true, readImage: true, write: false, edit: false, applyPatch: false}
+- insert:
+    - id: agent-instructions
+      name: "@deepseek-ai/dsh-agent-instructions"
+      config: {maxBytes: 65536}
+    - id: commands
+      name: "@deepseek-ai/dsh-commands"
+    - id: command-compact
+      name: "@deepseek-ai/dsh-command-compact"

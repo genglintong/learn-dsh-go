@@ -6,7 +6,7 @@
 
 ### 复现旧行为
 
-在课程根目录新建练习工作树。做完本单元后，直接在这里接着做第 03 单元。
+如果已按课程目录创建 `../dsh-practice-tools`，直接进入该目录运行最后一行。首次练习从课程根目录运行整段。完成本单元后，留在这里继续第 03 单元。
 
 ```sh
 git worktree add -b practice-tools ../dsh-practice-tools lesson-01
@@ -128,6 +128,10 @@ throw new Failure('round_limit');
 
 **验收**　两笔输入都只有一个 `turn.started`。`report 3` 的 `model.request` 有两条，round 为 1 和 2。`hello` 只有 round 1。
 
+**对照原版 DSH**　找到 [`this.step`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/agent.ts#L314-L357) 的两层计数。一个原版 step 内还可以重试，一轮模型请求只对应这里的一部分工作。 [Go 主线 04](../../book/04-loop.md)
+
+**排查**　看到两次 turn.started，就检查第二次模型请求是否重新进入了处理用户输入的入口。
+
 ## 012 按角色维护消息表
 
 一轮结束后只留下最新消息，模型就无法同时看到原始任务、自己提出的调用和调用结果。运行时为每个 turn 保存一个有序消息数组，每次 `Complete` 接收这个数组。
@@ -135,6 +139,10 @@ throw new Failure('round_limit');
 **动手**　在练习的脚本模型入口临时把消息角色和长度写到 stderr。对 `report 3` 检查两次调用的输入，核对后移除诊断并重建。只用合成输入做这个检查。
 
 **验收**　第一次只含 `user`，第二次依次含 `user, assistant, tool, tool`。调用模型前的长度依次为 1、4。最后一条助手消息随后追加，进入第二轮请求时还没有它。
+
+**对照原版 DSH**　[`deriveMessages`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/session/src/index.ts#L778-L798) 从当前可见节点形成消息。课程在数组中直接追加，重放事件和构造模型输入在原版可以分开。 [Go 主线 02](../../book/02-history.md)
+
+**排查**　第二轮只有三条消息时，先找助手声明。两条工具消息即使都有结果，也需要前面的声明来解释调用 ID。
 
 ## 013 先记录助手的调用声明
 
@@ -144,6 +152,10 @@ throw new Failure('round_limit');
 
 **验收**　错序时第二次模型输入为 `user, tool, tool, assistant`，引用指向了后面的声明。此时教学脚本的末条助手正文为空，结果会成为 `echo: `。恢复后第二次输入以 tool 结尾。
 
+**对照原版 DSH**　[`assistant/message`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/agent.ts#L555-L569) 把助手声明写在筛选工具块之前。把两句交换，第二次请求将缺少结果引用的来源。 [Go 主线 04](../../book/04-loop.md)
+
+**排查**　用一张箭头图从每个 tool_call_id 指向声明。任何向后指的箭头都说明消息写入顺序有误。
+
 ## 014 文本回复是结束条件
 
 结束条件取决于有无调用。助手消息可以同时给出解释文本和调用，例如“正在查询”以及一条 `catalog_status`。如果按文本非空提前结束，用户就只会看到前导说明。
@@ -151,6 +163,10 @@ throw new Failure('round_limit');
 **动手**　保留脚本模型为 `report 3` 生成的两个调用，把同一条助手消息的 `content` 临时改成 `查询中`。运行一次后恢复。`hello` 作为无调用的对照。
 
 **验收**　第一笔仍有两次模型请求，最终文本由后续助手给出。第二笔只调用一次模型，最终文本是 `echo: hello`。
+
+**对照原版 DSH**　在 [`toolCalls.length`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/agent.ts#L564-L581) 上方再看一次长度上限。普通文本早退之外，原版还有截断和工具主动结束的分支。 [Go 主线 04](../../book/04-loop.md)
+
+**排查**　模型同时给正文和调用时，先查调用数组的长度。只检查正文非空会提前交付中间回答。
 
 ## 015 同一回合回填多个结果
 
@@ -160,6 +176,10 @@ throw new Failure('round_limit');
 
 **验收**　第二轮读到两个 tool 消息，次序与调用声明一致。临时实现返回 `tool_placeholder | tool_placeholder`。只读最后一条消息时会立刻退化成一个 `tool_placeholder`。
 
+**对照原版 DSH**　[`tool/result`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/tools/src/batch.ts#L252-L268) 保存工具结果并标记来源事件。按本课两个 ID 各画一条箭头，不能按函数名合并。 [Go 主线 12](../../book/12-batch.md)
+
+**排查**　只剩第二个结果时，从末尾向前数连续的 tool 消息。到助手声明处停下，避免把上一轮的结果也拼进来。
+
 ## 016 序号和轮次是两种计数
 
 发事件时用事件数组长度加一分配 `seq`。Go 写一个接收 `Event` 的局部函数，TS 让 `emit` 接收 `Omit<Event, 'seq'>`。这样即使以后插入观测点，轮次也只由模型循环控制。
@@ -167,6 +187,10 @@ throw new Failure('round_limit');
 **动手**　在两端的 `run 'report 3'` 输出中挑出工具事件，按 `seq, type, round, callId` 四列抄成表。再看 `seq=7` 对应的事件。
 
 **验收**　工具事件为 `3 request 1 call-1`、`4 result 1 call-1`、`5 request 1 call-2`、`6 result 1 call-2`。第七项是 round 2 的 `model.request`，第八项是没有 round 的 `turn.completed`。
+
+**对照原版 DSH**　[`step/start`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/agent.ts#L343-L357) 记录位置，[`SessionSeq`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/session/src/types.ts#L40-L45) 标识事件顺序。一个步骤内可以出现许多序号。 [Go 主线 08](../../book/08-trace.md)
+
+**排查**　若第二个工具显示 round 2，检查轮次递增是否放进了工具循环。只有再次请求模型才应进入下一轮。
 
 ## 017 从配置读回合上限
 
@@ -176,6 +200,10 @@ CLI 负责读取环境变量，运行时只接受已验证的整数。未设置�
 
 **验收**　第一笔成功。第二笔以 `round_limit` 退出 1。第三笔在装配阶段报 `invalid_config`。试加 `DSH_MAX_ROUNDS=0` 和 `DSH_MAX_ROUNDS=21`，两端也都报 `invalid_config`。
 
+**对照原版 DSH**　[`maxParallelToolCalls`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/agent.ts#L567-L574) 限制同一批的并发量。它和本课限制总请求次数的预算是两个独立旋钮。 [Go 主线 04](../../book/04-loop.md)
+
+**排查**　先用零和上限外的值试启动，再用合法的 1 发 report。前者定位配置解析，后者定位运行期预算。
+
 ## 018 最后一轮拒绝新的执行
 
 一次工具调用只有在后续还有模型请求预算时才有机会被消费。最后一轮先判断是否还要调工具，再决定中止或完成。若先 dispatch 再检查预算，最终错误码可能一样，但工具已经执行。
@@ -184,6 +212,10 @@ CLI 负责读取环境变量，运行时只接受已验证的整数。未设置�
 
 **验收**　上限 1 时只有 `round_limit`，没有触发标记，stdout 为空。上限 2 时会出现标记，证明探针确实插在工具入口，前一笔有判别力。
 
+**对照原版 DSH**　查 [`result.concluded`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/agent.ts#L566-L581)，原版允许工具宣告回合结束。最后一轮不再执行工具是课程为保留解释机会作的决定。 [Go 主线 04](../../book/04-loop.md)
+
+**排查**　若上限 1 仍出现工具标记，把预算判断移到首个有副作用的调用之前，再用上限 2 证明标记有效。
+
 ## 019 故意构造不会结束的模型
 
 为了验证预算，脚本需要在最后一轮要求工具。参考快照的 `loop` 先返回一条状态调用，再在第一次看到工具结果时返回同样的调用。这个用例足以耗尽两轮预算。
@@ -191,6 +223,10 @@ CLI 负责读取环境变量，运行时只接受已验证的整数。未设置�
 **动手**　加一个分支，让用户消息 `loop` 生成 `catalog_status`。当消息尾部是工具结果且其调用声明的前一条消息正文为 `loop` 时，脚本再次生成同一调用。两端都用 `DSH_MAX_ROUNDS=2` 执行 `run loop`。将上限调到 3，再推导一次回填后的消息序列。
 
 **验收**　两轮上限时退出 1，stderr 为 `round_limit`，stdout 为空。三轮上限时，第二条调用声明前面是上一轮的工具消息，条件失效，脚本正常收尾。真正一直请求工具的测试替身可以固定返回一条调用，不用读取消息。
+
+**对照原版 DSH**　[`nextStep`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/agent.ts#L376-L384) 连同待处理输入决定是否继续。把永远要求工具的脚本换进去，找出课程在哪个判断阻断循环。 [Go 主线 04](../../book/04-loop.md)
+
+**排查**　把每轮脚本检查的那条消息角色写下来。第三轮能结束的原因藏在上一轮的 tool 消息里，不能据此推断所有模型都会停。
 
 ## 020 把事件转换成状态图
 
@@ -208,4 +244,8 @@ flowchart LR
 
 **验收**　第一笔出现在 `tool.result.code` 的 `invalid_arguments` 被当作一条工具回复，CLI 成功拿到第二轮终答。第二笔沿耗尽出口失败，CLI 没有任何 stdout 结果。
 
-[返回课程索引](README.md) · [下一单元](03-tools.md)
+**对照原版 DSH**　用 [`Phase`](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/agent.ts#L50-L62) 里的 idle、running、maintenance 重画状态图。课程的事件图只有单次 run，看不到维护态。 [Go 主线 08](../../book/08-trace.md)
+
+**排查**　区分两条边。工具参数错误仍有回填，轮次耗尽则直接到错误出口。画图时从能否再次调用模型来判断。
+
+[上一单元 · 终端请求与最小模型](01-first-turn.md) · [课程目录](README.md) · [源码索引](../sources.md) · [下一单元 · 工具的协议与执行](03-tools.md)

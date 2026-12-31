@@ -1,0 +1,46 @@
+- id: tool-fs
+  config: {read: true, readImage: false, write: false, edit: false, applyPatch: false}
+- insert:
+    - id: tool-todo
+      name: "@deepseek-ai/dsh-tool-todo"
+      config:
+        allowParallelInProgress: false
+        reminder: {enabled: true, intervalSteps: 2, maxReminderChars: 1024}
+    - id: agent-preset-registry
+      name: "@deepseek-ai/dsh-agent-preset-registry"
+      config: {default: observer}
+    - id: preset-observer
+      name: "@deepseek-ai/dsh-agent-preset"
+      config:
+        id: observer
+        order: 1
+        name: 只读货架
+        plugins:
+          - id: persona
+            name: "@deepseek-ai/dsh-persona"
+            config: {prefix: "Review the shelf.", complete: true, includeRuntimeContext: false}
+          - id: tool-fs
+            name: "@deepseek-ai/dsh-tool-fs"
+            config: {read: true, readImage: false, write: false, edit: false, applyPatch: false}
+    - id: preset-organizer
+      name: "@deepseek-ai/dsh-agent-preset"
+      config:
+        id: organizer
+        order: 2
+        name: 整理清单
+        plugins:
+          - id: persona
+            name: "@deepseek-ai/dsh-persona"
+            config: {prefix: "Organize the shelf.", complete: true, includeRuntimeContext: false}
+          - id: tasks
+            name: cordis:group
+            group: true
+            config:
+              - id: tool-todo
+                name: "@deepseek-ai/dsh-tool-todo"
+    - id: preset-empty
+      name: "@deepseek-ai/dsh-agent-preset"
+      config:
+        id: empty
+        order: 3
+        plugins: []

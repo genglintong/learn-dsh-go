@@ -1,0 +1,148 @@
+{
+  "models": {
+    "data": [
+      {
+        "id": "market",
+        "name": "Market",
+        "api_capabilities": {
+          "anthropic_messages": {
+            "tool_update": "in-history",
+            "system_prompt_update": "in-history"
+          }
+        },
+        "client_requirements": {
+          "deepseek-harness": {
+            "min_version": "0.1.0"
+          }
+        },
+        "context_window": 24000,
+        "max_output_tokens": 4096
+      },
+      {
+        "id": "deepseek-flash",
+        "api_capabilities": {
+          "anthropic_messages": {}
+        }
+      },
+      {
+        "id": "later",
+        "client_requirements": {
+          "deepseek-harness": {
+            "min_version": "90.0.0"
+          }
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "public",
+      "mode": "listed",
+      "reads": 1,
+      "ids": [
+        "market",
+        "deepseek-flash"
+      ]
+    },
+    {
+      "name": "path",
+      "mode": "listed",
+      "base": "https://api.deepseek.com:443/proxy/",
+      "reads": 1,
+      "ids": [
+        "market",
+        "deepseek-flash"
+      ]
+    },
+    {
+      "name": "custom",
+      "mode": "custom",
+      "base": "https://api.deepseek.com.invalid/anthropic",
+      "reads": 0,
+      "ids": [
+        "deepseek-flash",
+        "deepseek-v4-pro"
+      ]
+    },
+    {
+      "name": "port",
+      "mode": "custom",
+      "base": "https://api.deepseek.com:9443/anthropic",
+      "reads": 0,
+      "ids": [
+        "deepseek-flash",
+        "deepseek-v4-pro"
+      ]
+    },
+    {
+      "name": "offline",
+      "mode": "offline",
+      "reads": 1,
+      "ids": [
+        "deepseek-flash",
+        "deepseek-v4-pro"
+      ]
+    },
+    {
+      "name": "absent",
+      "mode": "absent",
+      "reads": 0,
+      "ids": []
+    },
+    {
+      "name": "absent-custom",
+      "mode": "absent",
+      "base": "https://shop.invalid/anthropic",
+      "reads": 0,
+      "ids": []
+    },
+    {
+      "name": "handwritten",
+      "mode": "local",
+      "models": [
+        {
+          "id": "local",
+          "name": "Shop",
+          "contextWindow": 4096,
+          "maxTokens": 1024,
+          "inputModalities": [
+            "text"
+          ],
+          "toolUpdate": "in-history",
+          "systemPromptUpdate": "in-history"
+        }
+      ],
+      "reads": 0,
+      "ids": [
+        "local"
+      ]
+    },
+    {
+      "name": "explicit-empty",
+      "mode": "local",
+      "models": [],
+      "reads": 0,
+      "ids": []
+    },
+    {
+      "name": "copy",
+      "mode": "listed",
+      "copyBuiltin": true,
+      "reads": 1,
+      "ids": [
+        "market",
+        "deepseek-flash"
+      ]
+    },
+    {
+      "name": "reordered",
+      "mode": "custom",
+      "reordered": true,
+      "reads": 0,
+      "ids": [
+        "deepseek-v4-pro",
+        "deepseek-flash"
+      ]
+    }
+  ]
+}
