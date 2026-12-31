@@ -2,6 +2,8 @@ package harness
 
 import (
 	"context"
+	"encoding/json"
+	"strconv"
 	"strings"
 )
 
@@ -10,14 +12,20 @@ type Code string
 func (code Code) Error() string { return string(code) }
 
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string     `json:"role"`
+	Content    string     `json:"content"`
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
 }
 
 type Event struct {
-	Seq   int    `json:"seq"`
-	Type  string `json:"type"`
-	Round int    `json:"round,omitempty"`
+	Seq    int    `json:"seq"`
+	Type   string `json:"type"`
+	Round  int    `json:"round,omitempty"`
+	Tool   string `json:"tool,omitempty"`
+	CallID string `json:"callId,omitempty"`
+	Text   string `json:"text,omitempty"`
+	Code   Code   `json:"code,omitempty"`
 }
 
 type Result struct {
@@ -32,18 +40,111 @@ type Model interface {
 type Scripted struct{}
 
 func (Scripted) Complete(_ context.Context, messages []Message) (Message, error) {
-	return Message{Role: "assistant", Content: "echo: " + messages[len(messages)-1].Content}, nil
+	last := messages[len(messages)-1]
+	if last.Role == "tool" {
+		i := len(messages) - 1
+		for i >= 0 && messages[i].Role == "tool" {
+			i--
+		}
+		if i > 0 && messages[i-1].Content == "loop" {
+			return assistantCalls(toolCall("call-1", "catalog_status", "{}")), nil
+		}
+		parts := make([]string, 0, len(messages)-i-1)
+		for _, result := range messages[i+1:] {
+			parts = append(parts, result.Content)
+		}
+		return Message{Role: "assistant", Content: strings.Join(parts, " | ")}, nil
+	}
+	action, argument, hasArgument := strings.Cut(last.Content, " ")
+	switch {
+	case action == "status" && !hasArgument, action == "loop" && !hasArgument:
+		return assistantCalls(toolCall("call-1", "catalog_status", "{}")), nil
+	case action == "missing-tool" && !hasArgument:
+		return assistantCalls(toolCall("call-1", "missing", "{}")), nil
+	case (action == "total" || action == "report") && hasArgument:
+		var quantity any
+		if parsed, err := strconv.Atoi(argument); err == nil {
+			quantity = parsed
+		}
+		params, _ := json.Marshal(map[string]any{"quantity": quantity})
+		if action == "report" {
+			return assistantCalls(toolCall("call-1", "catalog_status", "{}"), toolCall("call-2", "catalog_total", string(params))), nil
+		}
+		return assistantCalls(toolCall("call-1", "catalog_total", string(params))), nil
+	default:
+		return Message{Role: "assistant", Content: "echo: " + last.Content}, nil
+	}
 }
 
-func Run(ctx context.Context, model Model, prompt string) (Result, error) {
+func toolCall(id, name, arguments string) ToolCall {
+	return ToolCall{ID: id, Type: "function", Function: ToolFunction{Name: name, Arguments: arguments}}
+}
+
+func assistantCalls(calls ...ToolCall) Message {
+	return Message{Role: "assistant", ToolCalls: calls}
+}
+
+func MaxRounds(value string) (int, error) {
+	if value == "" {
+		return 4, nil
+	}
+	if strings.Trim(value, "0123456789") != "" {
+		return 0, Code("invalid_config")
+	}
+	rounds, err := strconv.Atoi(value)
+	if err != nil || rounds < 1 || rounds > 20 {
+		return 0, Code("invalid_config")
+	}
+	return rounds, nil
+}
+
+func Run(ctx context.Context, model Model, prompt string, maxRounds int) (Result, error) {
 	if strings.TrimSpace(prompt) == "" {
 		return Result{}, Code("invalid_prompt")
 	}
-	events := []Event{{Seq: 1, Type: "turn.started"}, {Seq: 2, Type: "model.request", Round: 1}}
-	answer, err := model.Complete(ctx, []Message{{Role: "user", Content: prompt}})
-	if err != nil {
-		return Result{}, err
+	messages := []Message{{Role: "user", Content: prompt}}
+	var events []Event
+	emit := func(event Event) {
+		event.Seq = len(events) + 1
+		events = append(events, event)
 	}
-	events = append(events, Event{Seq: 3, Type: "turn.completed"})
-	return Result{Text: answer.Content, Events: events}, nil
+	emit(Event{Type: "turn.started"})
+	for round := 1; round <= maxRounds; round++ {
+		emit(Event{Type: "model.request", Round: round})
+		answer, err := model.Complete(ctx, messages)
+		if err != nil {
+			return Result{}, err
+		}
+		messages = append(messages, answer)
+		if len(answer.ToolCalls) == 0 {
+			emit(Event{Type: "turn.completed"})
+			return Result{Text: answer.Content, Events: events}, nil
+		}
+		if round == maxRounds {
+			break
+		}
+		if !validCalls(answer.ToolCalls) {
+			return Result{}, Code("invalid_model_response")
+		}
+		for _, call := range answer.ToolCalls {
+			event := Event{Type: "tool.request", Round: round, Tool: call.Function.Name, CallID: call.ID}
+			emit(event)
+			text, code := dispatch(call)
+			event.Type, event.Text, event.Code = "tool.result", text, code
+			emit(event)
+			messages = append(messages, Message{Role: "tool", Content: text, ToolCallID: call.ID})
+		}
+	}
+	return Result{}, Code("round_limit")
+}
+
+func validCalls(calls []ToolCall) bool {
+	seen := make(map[string]bool, len(calls))
+	for _, call := range calls {
+		if call.ID == "" || call.Function.Name == "" || call.Type != "function" || seen[call.ID] {
+			return false
+		}
+		seen[call.ID] = true
+	}
+	return true
 }

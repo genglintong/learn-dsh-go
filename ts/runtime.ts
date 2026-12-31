@@ -1,5 +1,20 @@
-export type Message = { role: 'user' | 'assistant' | 'tool'; content: string };
-export type Event = { seq: number; type: string; round?: number };
+import { dispatch, type ToolCall } from './tools.js';
+
+export type Message = {
+  role: 'user' | 'assistant' | 'tool';
+  content: string;
+  tool_calls?: ToolCall[];
+  tool_call_id?: string;
+};
+export type Event = {
+  seq: number;
+  type: string;
+  round?: number;
+  tool?: string;
+  callId?: string;
+  text?: string;
+  code?: string;
+};
 export type Result = { text: string; events: Event[] };
 
 export class Failure extends Error {}
@@ -8,19 +23,80 @@ export interface Model {
   complete(messages: readonly Message[]): Promise<Message>;
 }
 
+function toolCall(id: string, name: string, args: string): ToolCall {
+  return { id, type: 'function', function: { name, arguments: args } };
+}
+
+function assistantCalls(...calls: ToolCall[]): Message {
+  return { role: 'assistant', content: '', tool_calls: calls };
+}
+
 export const scripted: Model = {
   async complete(messages) {
-    return { role: 'assistant', content: 'echo: ' + messages.at(-1)!.content };
+    const last = messages.at(-1)!;
+    if (last.role === 'tool') {
+      let i = messages.length - 1;
+      while (i >= 0 && messages[i].role === 'tool') i--;
+      if (i > 0 && messages[i - 1].content === 'loop') {
+        return assistantCalls(toolCall('call-1', 'catalog_status', '{}'));
+      }
+      return { role: 'assistant', content: messages.slice(i + 1).map(result => result.content).join(' | ') };
+    }
+
+    const prompt = last.content;
+    if (prompt === 'status' || prompt === 'loop') return assistantCalls(toolCall('call-1', 'catalog_status', '{}'));
+    if (prompt === 'missing-tool') return assistantCalls(toolCall('call-1', 'missing', '{}'));
+    const match = /^(total|report) ([\s\S]*)$/.exec(prompt);
+    if (match) {
+      const quantity = /^[+-]?\d+$/.test(match[2]) ? Number(match[2]) : null;
+      const args = JSON.stringify({ quantity });
+      if (match[1] === 'report') {
+        return assistantCalls(toolCall('call-1', 'catalog_status', '{}'), toolCall('call-2', 'catalog_total', args));
+      }
+      return assistantCalls(toolCall('call-1', 'catalog_total', args));
+    }
+    return { role: 'assistant', content: 'echo: ' + prompt };
   },
 };
 
-export async function run(model: Model, prompt: string): Promise<Result> {
+export function maxRounds(value: string | undefined): number {
+  if (!value) return 4;
+  const rounds = Number(value);
+  if (!/^\d+$/.test(value) || rounds < 1 || rounds > 20) throw new Failure('invalid_config');
+  return rounds;
+}
+
+export async function run(model: Model, prompt: string, limit: number): Promise<Result> {
   if (!prompt.trim()) throw new Failure('invalid_prompt');
-  const events: Event[] = [
-    { seq: 1, type: 'turn.started' },
-    { seq: 2, type: 'model.request', round: 1 },
-  ];
-  const answer = await model.complete([{ role: 'user', content: prompt }]);
-  events.push({ seq: 3, type: 'turn.completed' });
-  return { text: answer.content, events };
+  const messages: Message[] = [{ role: 'user', content: prompt }];
+  const events: Event[] = [];
+  const emit = (event: Omit<Event, 'seq'>) => events.push({ seq: events.length + 1, ...event });
+
+  emit({ type: 'turn.started' });
+  for (let round = 1; round <= limit; round++) {
+    emit({ type: 'model.request', round });
+    const answer = await model.complete(messages);
+    messages.push(answer);
+    const calls = answer.tool_calls ?? [];
+    if (calls.length === 0) {
+      emit({ type: 'turn.completed' });
+      return { text: answer.content, events };
+    }
+    if (round === limit) break;
+    const ids = new Set<string>();
+    for (const call of calls) {
+      if (!call.id || !call.function.name || call.type !== 'function' || ids.has(call.id)) {
+        throw new Failure('invalid_model_response');
+      }
+      ids.add(call.id);
+    }
+    for (const call of calls) {
+      const fields = { round, tool: call.function.name, callId: call.id };
+      emit({ type: 'tool.request', ...fields });
+      const result = dispatch(call);
+      emit({ type: 'tool.result', ...fields, ...result });
+      messages.push({ role: 'tool', content: result.text, tool_call_id: call.id });
+    }
+  }
+  throw new Failure('round_limit');
 }

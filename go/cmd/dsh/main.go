@@ -18,7 +18,12 @@ func cli(args []string) int {
 		fmt.Fprintln(os.Stderr, "usage: dsh run <prompt>")
 		return 2
 	}
-	result, err := harness.Run(context.Background(), harness.Scripted{}, args[1])
+	rounds, err := harness.MaxRounds(os.Getenv("DSH_MAX_ROUNDS"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	result, err := harness.Run(context.Background(), harness.Scripted{}, args[1], rounds)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
