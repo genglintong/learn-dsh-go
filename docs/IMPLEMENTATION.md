@@ -40,3 +40,7 @@
 - `npm ci && npm run verify` 通过 25 项。第 089 课可以单独选择挂起与中断实验。
 - 十个单元都通过入口连到 [逐步对照](original-dsh.md)。固定上游自身的 145 个离线测试与一项三端 HTTP 用例通过。相同字节的 SDK transport 比较通过。
 - 上游官方 `0.2.3-alpha.3` 的 sdk-minimal CLI 实测通过。观察到提示收据、会话事件、等待、关机，以及回环 Messages 请求与 JSONL 落盘。真实账户与外部模型未调用。
+
+## 第 09 阶段
+
+从 `lesson-09-start` 构建原版 SDK 的 stdio 接入和 Messages 适配。Go 使用每会话的单消费者和连接级编码锁。TS 用 Promise 驱动每会话队列，独立等待任务避免阻塞 stdin。两种 profile 都复用原有运行时和提交存储。持久化范围当前是已完成的会话历史。原版客户端和受控 HTTP 的证据见 [第 09 阶段实验](labs/sdk-parity.md)，全量目标与后续差距以 [对齐账本](parity.md) 为准。

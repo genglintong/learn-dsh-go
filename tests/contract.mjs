@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 const ports = [
-  ['Go', './dist/dsh-go', []],
+  ['Go', process.env.DSH_TEST_GO_BIN || './dist/dsh-go', []],
   ['TypeScript', process.execPath, ['dist/ts/cli.js']],
 ];
 const environment = (extra = {}) => ({
@@ -591,6 +591,7 @@ async function sdkProcess(port, env, t) {
       lines.close();
       await reading.catch(() => {});
     },
+    closeInput: () => child.stdin.end(),
     closed,
   };
 }
@@ -632,6 +633,8 @@ test('chapter 09 SDK lifecycle resumes committed text across processes', deadlin
       const second = await sdkProcess(port, env, t);
       try {
         await second.request('initialize', sdkRoute(root));
+        const beforeResume = await second.request('session/prompt', sdkPrompt('demo', 'must resume explicitly'));
+        assert.deepEqual(beforeResume.error, { code: -32603, message: 'session_already_exists' });
         assert.deepEqual(await second.request('session/resume', { sessionId: 'demo' }).then(frame => frame.result), {});
         assert.equal(typeof (await second.request('session/prompt', sdkPrompt('demo', 'recall'))).result.messageId, 'string');
         assert.deepEqual(await second.request('session/wait', { sessionId: 'demo' }).then(frame => frame.result), {});
@@ -688,6 +691,7 @@ test('chapter 09 SDK receipts precede blocked providers and sessions execute ind
           const b = await sdk.request('session/prompt', sdkPrompt('a', 'second'));
           assert.equal(typeof b.result.messageId, 'string');
           const pendingA = sdk.request('session/wait', { sessionId: 'a' });
+          pendingA.catch(() => {});
           const other = await sdk.request('session/query', sdkPrompt('b', 'other'));
           assert.equal(other.result.kind, 'prompt');
           const concurrent = await hit('other');
@@ -706,6 +710,128 @@ test('chapter 09 SDK receipts precede blocked providers and sessions execute ind
           assert.deepEqual(requests.slice(offset).map(request => request.url), Array(3).fill('/v1/messages'));
           assert.deepEqual(requests.at(-1).body.messages.map(message => message.role), ['user', 'assistant', 'user']);
           assert.deepEqual(await sdk.request('shutdown').then(frame => frame.result), {});
+          assert.deepEqual(await sdk.closed, [0, null]);
+        } finally { await sdk.close(); }
+      }
+    });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('chapter 09 SDK Messages carries successful and failed tool results in one correlated user turn', deadline, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-sdk-tools-'));
+  const lastText = 'tool outcome recorded';
+  try {
+    await withModel((body, res) => {
+      if (body.messages.at(-1).content[0].type === 'tool_result') {
+        messagesAnswer(res, lastText);
+        return;
+      }
+      const events = [
+        { type: 'message_start', message: { id: 'fixture', model: 'fixture-model', content: [], usage: { input_tokens: 1 } } },
+        { type: 'content_block_start', index: 7, content_block: { type: 'text', text: 'before' } },
+        { type: 'content_block_stop', index: 7 },
+        { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'tool-status', name: 'catalog_status', input: {} } },
+        { type: 'content_block_stop', index: 0 },
+        { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'tool-total', name: 'catalog_total', input: {} } },
+        { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"quantity":' } },
+        { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '0}' } },
+        { type: 'content_block_stop', index: 1 },
+        { type: 'content_block_start', index: 3, content_block: { type: 'text', text: 'after' } },
+        { type: 'content_block_stop', index: 3 },
+        { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 1 } },
+        { type: 'message_stop' },
+      ];
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.end(events.map(event => 'event: ' + event.type + '\ndata: ' + JSON.stringify(event) + '\n\n').join(''));
+    }, async (env, requests) => {
+      for (const port of ports) {
+        const offset = requests.length;
+        const sdk = await sdkProcess(port, {
+          DSH_STORE: join(root, port[0]), DEEPSEEK_BASE_URL: env.DSH_BASE_URL, DEEPSEEK_API_KEY: 'fixture-only',
+        }, t);
+        try {
+          await sdk.request('initialize', { cwd: root, provider: 'deepseek-official', model: 'fixture-model' });
+          assert.equal(typeof (await sdk.request('session/prompt', sdkPrompt('tools', 'provider roundtrip')))
+            .result.messageId, 'string');
+          assert.deepEqual((await sdk.request('session/wait', { sessionId: 'tools' })).result, {});
+          const [first, second] = requests.slice(offset);
+          assert.equal(first.body.tools[1].input_schema.properties.quantity.type, 'integer');
+          assert.deepEqual(second.body.messages.map(message => message.role), ['user', 'assistant', 'user']);
+          assert.deepEqual(second.body.messages[1].content.map(block => [block.type, block.id ?? block.text]),
+            [['text', 'before'], ['tool_use', 'tool-status'], ['tool_use', 'tool-total'], ['text', 'after']]);
+          assert.deepEqual(second.body.messages[2].content, [
+            { type: 'tool_result', tool_use_id: 'tool-status', content: [{ type: 'text', text: 'catalog:ok' }] },
+            { type: 'tool_result', tool_use_id: 'tool-total', content: [{ type: 'text', text: 'invalid_arguments' }], is_error: true },
+          ]);
+          const assistant = sdkEvents(sdk.frames, 'tools').findLast(event => event.type === 'assistant/message');
+          assert.equal(assistant.data.message.content.at(-1).text, lastText);
+          await sdk.request('shutdown');
+          assert.deepEqual(await sdk.closed, [0, null]);
+        } finally { await sdk.close(); }
+      }
+    });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('chapter 09 SDK shutdown and EOF cancel a blocked provider before exit', deadline, async t => {
+  const { EventEmitter, once } = await import('node:events');
+  const root = await mkdtemp(join(tmpdir(), 'dsh-sdk-shutdown-'));
+  const arrivals = new EventEmitter();
+  let inFlight;
+  try {
+    await withModel((_body, response) => {
+      inFlight = once(response, 'close');
+      arrivals.emit('request');
+    }, async (env, requests) => {
+      for (const port of ports) {
+        for (const operation of ['shutdown', 'eof']) {
+          inFlight = undefined;
+          const initialRequests = requests.length;
+          const store = join(root, port[0] + '-' + operation);
+          const sdk = await sdkProcess(port, {
+            DSH_STORE: store, DEEPSEEK_BASE_URL: env.DSH_BASE_URL, DEEPSEEK_API_KEY: 'fixture-only',
+          }, t);
+          try {
+            await sdk.request('initialize', { cwd: root, provider: 'deepseek-official', model: 'fixture-model' });
+            await sdk.request('session/prompt', sdkPrompt('demo', 'blocked until shutdown'));
+            while (!inFlight) await once(arrivals, 'request', { signal: t.signal });
+            await sdk.request('session/prompt', sdkPrompt('demo', 'queued until shutdown'));
+            if (operation === 'shutdown') {
+              const stopped = await sdk.request('shutdown');
+              assert.deepEqual(stopped.result, {});
+            } else sdk.closeInput();
+            await inFlight;
+            assert.deepEqual(await sdk.closed, [0, null]);
+            assert.equal(requests.length - initialRequests, 1);
+            assert.deepEqual(cli(port, ['replay', 'demo'], { DSH_STORE: store }).output[0], []);
+          } finally { await sdk.close(); }
+        }
+      }
+    });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('chapter 09 SDK native truncated Messages stream settles error without committing', deadline, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-sdk-truncation-'));
+  try {
+    await withModel((_body, response) => {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end('event: message_start\ndata: {"type":"message_start","message":{"content":[]}}\n\n');
+    }, async env => {
+      for (const port of ports) {
+        const store = join(root, port[0]);
+        const sdk = await sdkProcess(port, {
+          DSH_STORE: store, DEEPSEEK_BASE_URL: env.DSH_BASE_URL, DEEPSEEK_API_KEY: 'fixture-only',
+        }, t);
+        try {
+          await sdk.request('initialize', { cwd: root, provider: 'deepseek-official', model: 'fixture-model' });
+          await sdk.request('session/prompt', sdkPrompt('demo', 'truncated response'));
+          assert.deepEqual((await sdk.request('session/wait', { sessionId: 'demo' })).result, {});
+          const event = sdkEvents(sdk.frames, 'demo').findLast(event => event.type === 'turn/end');
+          assert.equal(event.data.reason.kind, 'error');
+          assert.equal(event.data.reason.error.message, 'provider_stream');
+          assert.deepEqual(cli(port, ['replay', 'demo'], { DSH_STORE: store }).output[0], []);
+          await sdk.request('shutdown');
           assert.deepEqual(await sdk.closed, [0, null]);
         } finally { await sdk.close(); }
       }

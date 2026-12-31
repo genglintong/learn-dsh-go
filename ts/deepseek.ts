@@ -27,7 +27,9 @@ export class DeepSeek implements Model {
         method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(20_000),
         headers: { Authorization: 'Bearer ' + this.key, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
         body: JSON.stringify({
-          model: this.model, messages, ...(tools.length ? { tools } : {}),
+          model: this.model,
+          messages: messages.map(({ is_error: _isError, assistant_blocks: _nativeBlocks, ...message }) => message),
+          ...(tools.length ? { tools } : {}),
           stream: true, thinking: { type: 'disabled' },
         }),
       });

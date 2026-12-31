@@ -14,7 +14,7 @@ export class App {
     private readonly audit = false,
   ) {}
 
-  async run(prompt: string, session = this.session, observer?: Observer): Promise<Result> {
+  async run(prompt: string, session = this.session, observer?: Observer, signal?: AbortSignal): Promise<Result> {
     if (this.audit && !this.journal) throw new Failure('invalid_config');
     requireSession(session);
     if (!prompt.trim()) throw new Failure('invalid_prompt');
@@ -28,7 +28,8 @@ export class App {
     } : observer;
 
     try {
-      const draft = await run(this.model, this.registry, history, prompt, this.limit, observe);
+      const draft = await run(this.model, this.registry, history, prompt, this.limit, observe, signal);
+      if (signal?.aborted) throw new Failure('provider_transport');
       await this.journal?.commit(session, {
         version: 1, revision: records.length + 1, attemptId: writer?.id, ...draft,
       });

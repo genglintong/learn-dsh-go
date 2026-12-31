@@ -37,7 +37,7 @@ function slug(title) {
 test('local course links point to real files and headings', async () => {
   const unitDocs = (await readdir('docs/lessons')).filter(file => file.endsWith('.md'));
   const files = ['README.md', 'AGENTS.md', 'docs/IMPLEMENTATION.md', 'docs/protocol.md', 'docs/sources.md',
-    'docs/original-dsh.md', 'docs/labs/attempts.md',
+    'docs/original-dsh.md', 'docs/parity.md', 'docs/labs/attempts.md', 'docs/labs/sdk-parity.md',
     ...unitDocs.map(name => `docs/lessons/${name}`)];
   for (const file of files) {
     const content = await readFile(file, 'utf8');

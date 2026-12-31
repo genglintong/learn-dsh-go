@@ -110,6 +110,8 @@ npm run compare:official -- "$dsh_original_install/node_modules/@deepseek-ai/dsh
 
 实测原版发出一次 `POST /v1/messages`，返回 `Hello 世界`，观察到了 `request/header`、`request/context`、`assistant/message`、`turn/end` 和会话 JSONL。我们的 `turn.completed` 表示 loop 完成，最终 run result 才确认本次应用调用成功。接着看原版 server 为什么需要独立的等待方法。 [原版传输分派](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/sdk/protocol/src/transport.ts#L207) · [原版 server 等待语义](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/sdk/server/src/server.ts#L470)
 
+第 09 阶段把验证再推进一层，直接用原版 SDK 驱动我们的 Go 和 TS。可以复跑收据、空闲屏障、Messages 工具回填和跨语言恢复。 [官方 SDK 对齐实验](labs/sdk-parity.md)
+
 ## 10 合起链路，把未知留在证据里
 
 **我们。** 注册标签扩展，从旧快照开始写到真实 schema 与 handler 都生效。再在第 08 阶段让两种语言观察同一个挂起请求。依次标记已到达进度、已发出 HTTP、已计算答复和已发布会话 revision。 [第 091–100 课](lessons/10-capstone.md) · [中断实验](labs/attempts.md)

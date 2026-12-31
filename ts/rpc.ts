@@ -20,7 +20,7 @@ function validID(id: unknown): id is ID {
 
 const maxFrame = 1024 * 1024;
 
-async function* inputFrames(): AsyncGenerator<Buffer> {
+export async function* inputFrames(includeUnterminated = true): AsyncGenerator<Buffer> {
   let chunks: Buffer[] = [];
   let size = 0;
 
@@ -53,7 +53,7 @@ async function* inputFrames(): AsyncGenerator<Buffer> {
       }
       collect(bytes.subarray(start));
     }
-    if (size) yield finish();
+    if (size && includeUnterminated) yield finish();
   } catch (error) {
     if (error instanceof Failure) throw error;
     throw new Failure('rpc_input');

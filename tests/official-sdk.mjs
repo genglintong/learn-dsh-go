@@ -10,8 +10,9 @@ import { createInterface } from 'node:readline';
 const entry = process.argv[2];
 const node = process.argv[3] ?? process.execPath;
 const version = '0.2.3-alpha.3';
-if (!entry) {
-  console.error('Usage: npm run compare:official -- <official-dsh-lib/bin.js> [Node 24.22.3+ executable]');
+const mode = process.argv[4] ?? 'complete';
+if (!entry || !['complete', 'shutdown', 'eof'].includes(mode)) {
+  console.error('Usage: npm run compare:official -- <official-dsh-lib/bin.js> [Node 24.22.3+ executable] [complete|shutdown|eof]');
   process.exit(2);
 }
 const bin = resolve(entry);
@@ -35,6 +36,8 @@ const sse = [
   { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } },
   { type: 'message_stop' },
 ].map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('');
+const providerArrived = Promise.withResolvers();
+const providerClosed = Promise.withResolvers();
 const server = createServer(async (request, response) => {
   try {
     const fragments = [];
@@ -42,6 +45,11 @@ const server = createServer(async (request, response) => {
     const body = JSON.parse(Buffer.concat(fragments).toString());
     requests.push({ method: request.method, path: request.url, model: body.model, stream: body.stream,
       promptReceived: body.messages.some(message => message.content.some(block => block.text === prompt)) });
+    if (mode !== 'complete') {
+      response.once('close', providerClosed.resolve);
+      providerArrived.resolve();
+      return;
+    }
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     response.end(sse);
   } catch {
@@ -88,19 +96,29 @@ try {
   const contentBlocks = [{ type: 'text', text: prompt }];
   const receipt = await rpc(2, 'session/prompt', { sessionId: 'demo', contentBlocks });
   assert.equal(typeof receipt.messageId, 'string');
-  assert.deepEqual(await rpc(3, 'session/wait', { sessionId: 'demo' }), {});
-  const events = received.filter(frame => frame.method === 'session.event').map(frame => frame.params.event);
-  const assistant = events.find(event => event.type === 'assistant/message');
-  assert.ok(assistant && JSON.stringify(assistant).includes(text));
-  assert.ok(events.some(event => event.type === 'turn/end'));
-  assert.deepEqual(requests, [{ method: 'POST', path: '/v1/messages', model, stream: true, promptReceived: true }]);
-  assert.deepEqual(await rpc(4, 'shutdown'), {});
-  assert.deepEqual(await closed, [0, null]);
-  assert.ok((await readdir(join(runtime, 'sessions'), { recursive: true })).some(name => name.endsWith('.jsonl')));
-  console.log(JSON.stringify({
-    version, profile: 'sdk-minimal', steps: ['initialize', 'session/prompt', 'session/wait', 'shutdown'],
-    response: text, requests, events: events.map(event => event.type), persistedJsonl: true,
-  }, null, 2));
+  if (mode !== 'complete') {
+    await Promise.race([providerArrived.promise, closed.then(() => { throw new Error('runtime closed before provider request'); })]);
+    if (mode === 'shutdown') assert.deepEqual(await rpc(3, 'shutdown'), {});
+    else child.stdin.end();
+    assert.deepEqual(await closed, [0, null]);
+    await providerClosed.promise;
+    assert.equal(requests.length, 1);
+    console.log(JSON.stringify({ version, profile: 'sdk-minimal', mode, providerDisconnected: true, exit: 0 }));
+  } else {
+    assert.deepEqual(await rpc(3, 'session/wait', { sessionId: 'demo' }), {});
+    const events = received.filter(frame => frame.method === 'session.event').map(frame => frame.params.event);
+    const assistant = events.find(event => event.type === 'assistant/message');
+    assert.ok(assistant && JSON.stringify(assistant).includes(text));
+    assert.ok(events.some(event => event.type === 'turn/end'));
+    assert.deepEqual(requests, [{ method: 'POST', path: '/v1/messages', model, stream: true, promptReceived: true }]);
+    assert.deepEqual(await rpc(4, 'shutdown'), {});
+    assert.deepEqual(await closed, [0, null]);
+    assert.ok((await readdir(join(runtime, 'sessions'), { recursive: true })).some(name => name.endsWith('.jsonl')));
+    console.log(JSON.stringify({
+      version, profile: 'sdk-minimal', steps: ['initialize', 'session/prompt', 'session/wait', 'shutdown'],
+      response: text, requests, events: events.map(event => event.type), persistedJsonl: true,
+    }, null, 2));
+  }
 } finally {
   clearTimeout(timer);
   lines?.close();

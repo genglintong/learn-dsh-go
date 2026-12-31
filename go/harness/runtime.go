@@ -12,10 +12,20 @@ type Code string
 func (code Code) Error() string { return string(code) }
 
 type Message struct {
-	Role       string     `json:"role"`
-	Content    string     `json:"content"`
-	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
-	ToolCallID string     `json:"tool_call_id,omitempty"`
+	Role       string           `json:"role"`
+	Content    string           `json:"content"`
+	ToolCalls  []ToolCall       `json:"tool_calls,omitempty"`
+	ToolCallID string           `json:"tool_call_id,omitempty"`
+	IsError    bool             `json:"is_error,omitempty"`
+	Blocks     []AssistantBlock `json:"assistant_blocks,omitempty"`
+}
+
+// AssistantBlock retains native provider ordering, while the loop still reads
+// text and tool calls through their existing projections.
+type AssistantBlock struct {
+	Type   string `json:"type"`
+	Text   string `json:"text,omitempty"`
+	CallID string `json:"call_id,omitempty"`
 }
 
 type Event struct {
@@ -171,7 +181,7 @@ func runObserved(ctx context.Context, model Model, registry Registry, history []
 			if err := emit(event); err != nil {
 				return Draft{}, err
 			}
-			messages = append(messages, Message{Role: "tool", Content: text, ToolCallID: call.ID})
+			messages = append(messages, Message{Role: "tool", Content: text, ToolCallID: call.ID, IsError: code != ""})
 		}
 	}
 	return Draft{}, Code("round_limit")

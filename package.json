@@ -14,7 +14,8 @@
     "check:go": "cd go && test -z \"$(gofmt -l .)\" && go vet ./... && go test ./...",
     "compare:rpc": "npm run build && node --disable-warning=ExperimentalWarning --experimental-transform-types tests/upstream-rpc.mjs",
     "compare:upstream": "npm run build && node tests/upstream-offline.mjs",
-    "compare:official": "node tests/official-sdk.mjs"
+    "compare:official": "node tests/official-sdk.mjs",
+    "compare:sdk-client": "npm run build && node tests/sdk-client-parity.mjs"
   },
   "devDependencies": {
     "@types/node": "22.15.3",

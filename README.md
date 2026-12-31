@@ -1,6 +1,6 @@
-# lesson-09-start · 复现 SDK 初始化连接关闭
+# lesson-09 · 接通 SDK 回执与消息流
 
-这是第 09 阶段的 Go 与 TypeScript 练习快照。程序还不认识 `sdk-minimal`，先让它接收 `initialize` 请求。
+这是第 09 阶段的 Go 与 TypeScript 练习快照。完成第 09 阶段。接下来可在主线继续学习会话恢复。
 
 在这个工作树的根目录运行。请使用单独的练习目录和合成数据，保留主分支作为教材。建议使用 macOS 和主分支推荐的 Go 与 Node.js 版本。
 
@@ -27,6 +27,7 @@ Go 和 TypeScript 各自实现完整教学运行时。两端共享 wire contract
 - [查看全部 100 小课](docs/lessons/README.md)
 - [从我们写出的每一步对照原版 DSH](docs/original-dsh.md)
 - [贯穿实验：挂起、进度、落盘与中断](docs/labs/attempts.md)
+- [对齐账本和第 09 阶段原版 SDK 实验](docs/parity.md)
 - [查看项目规则和门禁](AGENTS.md)
 
 ## 本地运行

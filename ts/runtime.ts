@@ -1,11 +1,15 @@
 import { type Registry, type ToolCall, type ToolDefinition } from './tools.js';
 import { Failure } from './errors.js';
 
+export type AssistantBlock = { type: 'text'; text: string } | { type: 'tool_use'; call_id: string };
+
 export type Message = {
   role: 'user' | 'assistant' | 'tool';
   content: string;
   tool_calls?: ToolCall[];
   tool_call_id?: string;
+  is_error?: true;
+  assistant_blocks?: AssistantBlock[];
 };
 export type Event = {
   seq: number;
@@ -20,7 +24,7 @@ export type Result = { text: string; events: Event[] };
 export type Draft = Result & { messages: Message[] };
 
 export interface Model {
-  complete(messages: readonly Message[], tools: readonly ToolDefinition[]): Promise<Message>;
+  complete(messages: readonly Message[], tools: readonly ToolDefinition[], signal?: AbortSignal): Promise<Message>;
 }
 
 function toolCall(id: string, name: string, args: string): ToolCall {
@@ -76,12 +80,13 @@ export function maxRounds(value: string | undefined): number {
 export type Observer = (event: Event) => void | Promise<void>;
 
 export async function run(
-  model: Model, registry: Registry, history: readonly Message[], prompt: string, limit: number, observe?: Observer,
+  model: Model, registry: Registry, history: readonly Message[], prompt: string, limit: number, observe?: Observer, signal?: AbortSignal,
 ): Promise<Draft> {
   if (!prompt.trim()) throw new Failure('invalid_prompt');
   const messages: Message[] = [...history, { role: 'user', content: prompt }];
   const events: Event[] = [];
   const emit = async (fields: Omit<Event, 'seq'>): Promise<void> => {
+    if (signal?.aborted) throw new Failure('provider_transport');
     const event = { seq: events.length + 1, ...fields };
     await observe?.({ ...event });
     events.push(event);
@@ -90,7 +95,7 @@ export async function run(
   await emit({ type: 'turn.started' });
   for (let round = 1; round <= limit; round++) {
     await emit({ type: 'model.request', round });
-    const answer = await model.complete(messages, registry.definitions());
+    const answer = await model.complete(messages, registry.definitions(), signal);
     messages.push(answer);
     const calls = answer.tool_calls ?? [];
     if (calls.length === 0) {
@@ -110,7 +115,9 @@ export async function run(
       await emit({ type: 'tool.request', ...fields });
       const result = registry.dispatch(call);
       await emit({ type: 'tool.result', ...fields, ...result });
-      messages.push({ role: 'tool', content: result.text, tool_call_id: call.id });
+      messages.push({
+        role: 'tool', content: result.text, tool_call_id: call.id, ...(result.code ? { is_error: true } : {}),
+      });
     }
   }
   throw new Failure('round_limit');

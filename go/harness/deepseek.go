@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -42,13 +43,19 @@ func NewDeepSeek(base, model, key string) (*DeepSeek, error) {
 }
 
 func (d *DeepSeek) Complete(ctx context.Context, messages []Message, tools []ToolDefinition) (Message, error) {
+	wireMessages := slices.Clone(messages)
+	for i := range wireMessages {
+		// Chat Completions represents tool failures only as result text.
+		wireMessages[i].IsError = false
+		wireMessages[i].Blocks = nil
+	}
 	payload := struct {
 		Model    string            `json:"model"`
 		Messages []Message         `json:"messages"`
 		Tools    []ToolDefinition  `json:"tools,omitempty"`
 		Stream   bool              `json:"stream"`
 		Thinking map[string]string `json:"thinking"`
-	}{d.model, messages, tools, true, map[string]string{"type": "disabled"}}
+	}{d.model, wireMessages, tools, true, map[string]string{"type": "disabled"}}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return Message{}, Code("invalid_model_request")
