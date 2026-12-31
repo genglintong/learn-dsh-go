@@ -1,5 +1,4 @@
 import { once } from 'node:events';
-import { createInterface } from 'node:readline';
 import type { App } from './app.js';
 import { Failure } from './errors.js';
 
@@ -17,11 +16,51 @@ function validID(id: unknown): id is ID {
   return id === null || typeof id === 'string' || Number.isSafeInteger(id);
 }
 
-export async function serve(app: App): Promise<void> {
-  const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
+const maxFrame = 1024 * 1024;
+
+async function* inputFrames(): AsyncGenerator<Buffer> {
+  let chunks: Buffer[] = [];
+  let size = 0;
+
+  function collect(piece: Buffer): void {
+    size += piece.length;
+    // Leave room for a possible CR before LF.
+    if (size > maxFrame + 1) throw new Failure('rpc_input');
+    if (piece.length) chunks.push(piece);
+  }
+
+  function finish(): Buffer {
+    let frame = Buffer.concat(chunks, size);
+    if (frame.at(-1) === 0x0d) frame = frame.subarray(0, -1);
+    if (frame.length > maxFrame) throw new Failure('rpc_input');
+    chunks = [];
+    size = 0;
+    return frame;
+  }
+
   try {
-    for await (const line of input) {
-      if (Buffer.byteLength(line) > 1024 * 1024) throw new Failure('rpc_input');
+    for await (const chunk of process.stdin) {
+      const bytes: Buffer = chunk;
+      let start = 0;
+      for (;;) {
+        const end = bytes.indexOf(0x0a, start);
+        if (end === -1) break;
+        collect(bytes.subarray(start, end));
+        yield finish();
+        start = end + 1;
+      }
+      collect(bytes.subarray(start));
+    }
+    if (size) yield finish();
+  } catch (error) {
+    if (error instanceof Failure) throw error;
+    throw new Failure('rpc_input');
+  }
+}
+
+export async function serve(app: App): Promise<void> {
+  try {
+    for await (const line of inputFrames()) {
       const [response, stop] = await dispatch(line, app);
       if (response && !process.stdout.write(JSON.stringify(response) + '\n')) {
         await once(process.stdout, 'drain');
@@ -29,15 +68,16 @@ export async function serve(app: App): Promise<void> {
       if (stop) return;
     }
   } finally {
-    input.close();
     process.stdin.pause();
   }
 }
 
-async function dispatch(line: string, app: App): Promise<[Response | undefined, boolean]> {
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+async function dispatch(line: Buffer, app: App): Promise<[Response | undefined, boolean]> {
   let value: unknown;
   try {
-    value = JSON.parse(line);
+    value = JSON.parse(utf8.decode(line));
   } catch {
     return [bad(null, -32700, 'parse_error'), false];
   }

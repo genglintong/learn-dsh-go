@@ -245,3 +245,103 @@ test('chapter 06 JSON-RPC framing, notifications and error recovery over the sam
   assert.equal(output[4].error.message, 'round_limit');
   assert.equal(output[5].result, null);
 });
+
+test('chapter 06 live RPC reads one frame before EOF and persists a notification', deadline, async () => {
+  const { createInterface } = await import('node:readline');
+  const { once } = await import('node:events');
+  const root = await mkdtemp(join(tmpdir(), 'dsh-rpc-test-'));
+  try {
+    for (const [language, bin, base] of ports) {
+      const child = spawn(bin, [...base, 'rpc'], { env: environment({ DSH_STORE: root }) });
+      const closed = once(child, 'close');
+      const lines = createInterface({ input: child.stdout });
+      const output = lines[Symbol.asyncIterator]();
+      const send = (method, params, id) =>
+        child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+      try {
+        send('run', { prompt: 'remember synthetic-order', session: language });
+        send('replay', { session: language }, null);
+        const reply = JSON.parse((await output.next()).value);
+        assert.equal(reply.id, null);
+        assert.equal(reply.result[0].text, 'echo: remember synthetic-order');
+        const cross = cli(ports.find(([name]) => name !== language), ['replay', language], { DSH_STORE: root });
+        assert.deepEqual(cross.output[0], reply.result);
+        send('shutdown', {}, 2);
+        assert.deepEqual(JSON.parse((await output.next()).value), { jsonrpc: '2.0', id: 2, result: null });
+        assert.deepEqual(await closed, [0, null]);
+      } finally {
+        lines.close();
+        child.stdin.destroy();
+        if (child.exitCode === null) child.kill();
+      }
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('chapter 05 SSE framing survives UTF-8 chunk cuts, multi-line data, and comments', deadline, async () => {
+  await withModel(async (_body, res) => {
+    const prefix = Buffer.from(': keepalive\r\nid: 7\r\ndata: {"choices": [\r\ndata: {"index":0,"delta":{"content":"合');
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write(prefix.subarray(0, -1));
+    await new Promise(resolve => setImmediate(resolve));
+    res.end(Buffer.concat([prefix.subarray(-1), Buffer.from('"}}]}\r\n\r\ndata: [DONE]\r\n\r\n')]));
+  }, async env => {
+    const results = await Promise.all(ports.map(port => asyncCli(port, ['run', 'hello'], env)));
+    assert.deepEqual(results[0], results[1]);
+    assert.equal(results[0].status, 0);
+    assert.equal(results[0].body.text, '合');
+  });
+});
+
+test('chapter 07 installs an opt-in tool plugin in both runtimes', () => {
+  assert.equal(run('label 3').text, 'unknown_tool');
+  const enabled = { DSH_EXTENSIONS: 'catalog-label' };
+  assert.equal(run('label 3', enabled).text, 'label:3');
+  assert.equal(run('label 0', enabled).events[3].code, 'invalid_arguments');
+  assert.equal(run('label 3', { ...enabled, DSH_PROFILE: 'status-only' }).events[3].code, 'tool_denied');
+  assert.deepEqual(both(['run', 'hello'], { DSH_EXTENSIONS: 'catalog-label,catalog-label' }),
+    { status: 1, output: [], code: 'duplicate_tool' });
+  assert.deepEqual(both(['run', 'hello'], { DSH_EXTENSIONS: 'typo' }),
+    { status: 1, output: [], code: 'invalid_config' });
+});
+
+test('chapter 07 plugin schema reaches the real provider boundary only when allowed', deadline, async () => {
+  await withModel((_body, res) => streamed(res, [{ content: 'ready' }]), async (env, requests) => {
+    const enabled = { ...env, DSH_EXTENSIONS: 'catalog-label' };
+    for (const port of ports) {
+      assert.equal((await asyncCli(port, ['run', 'hello'], enabled)).status, 0);
+      const names = requests.at(-1).body.tools.map(tool => tool.function.name);
+      assert.deepEqual(names, ['catalog_status', 'catalog_total', 'catalog_label']);
+      assert.equal((await asyncCli(port, ['run', 'hello'], { ...enabled, DSH_PROFILE: 'status-only' })).status, 0);
+      assert.deepEqual(requests.at(-1).body.tools.map(tool => tool.function.name), ['catalog_status']);
+    }
+  });
+});
+
+test('chapter 06 malformed UTF-8 and bare carriage returns do not split frames', () => {
+  const request = id => JSON.stringify({ jsonrpc: '2.0', id, method: 'run', params: { prompt: 'hello' } });
+  const broken = Buffer.from(request(1).replace('hello', '\u00ff'), 'latin1');
+  const input = Buffer.concat([
+    broken, Buffer.from('\n' + request(2) + '\r' + request(3) + '\n' + request(4) + '\r\n'),
+  ]);
+  const { status, output, code } = both(['rpc'], {}, input);
+  assert.equal(status, 0);
+  assert.equal(code, '');
+  assert.deepEqual(output.map(item => [item.id, item.error?.code]), [[null, -32700], [null, -32700], [4, undefined]]);
+  assert.equal(output.at(-1).result.text, 'echo: hello');
+});
+
+test('chapter 05 rejects a non-array tool delta and oversized UTF-8 data line', deadline, async () => {
+  await withModel((body, res) => {
+    const large = body.messages[0].content === 'large';
+    streamed(res, [large ? { content: '中'.repeat(400_000) } : { content: 'partial', tool_calls: '' }]);
+  }, async env => {
+    for (const prompt of ['malformed', 'large']) {
+      const outcomes = await Promise.all(ports.map(port => asyncCli(port, ['run', prompt], env)));
+      assert.deepEqual(outcomes.map(item => [item.status, item.code]), [[1, 'provider_stream'], [1, 'provider_stream']]);
+      assert.ok(outcomes.every(item => item.body === null));
+    }
+  });
+});

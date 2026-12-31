@@ -63,9 +63,10 @@ async function* frames(body: ReadableStream<Uint8Array>): AsyncGenerator<string>
       pending += decoder.decode(value, { stream: true });
       let newline: number;
       while ((newline = pending.indexOf('\n')) >= 0) {
-        const line = pending.slice(0, newline).replace(/\r$/, '');
+        const rawLine = pending.slice(0, newline);
+        if (Buffer.byteLength(rawLine) >= 1024 * 1024) throw new Failure('provider_stream');
+        const line = rawLine.replace(/\r$/, '');
         pending = pending.slice(newline + 1);
-        if (line.length > 1024 * 1024) throw new Failure('provider_stream');
         if (!line && data.length) {
           yield data.join('\n');
           data = [];
@@ -73,7 +74,7 @@ async function* frames(body: ReadableStream<Uint8Array>): AsyncGenerator<string>
           data.push(line.slice(5).replace(/^ /, ''));
         }
       }
-      if (pending.length > 1024 * 1024) throw new Failure('provider_stream');
+      if (Buffer.byteLength(pending) >= 1024 * 1024) throw new Failure('provider_stream');
     }
   } finally {
     await reader.cancel().catch(() => {});
@@ -99,8 +100,16 @@ async function readAssistant(body: ReadableStream<Uint8Array>): Promise<Message>
       return { role: 'assistant', content: parts.join(''), ...(ordered.length ? { tool_calls: ordered } : {}) };
     }
     const chunk = JSON.parse(frame) as Frame | null;
-    if (chunk?.error != null) break;
+    if (chunk?.error != null ||
+        (chunk?.choices != null && !Array.isArray(chunk.choices))) break;
     for (const choice of chunk?.choices ?? []) {
+      if (choice == null) continue;
+      if (typeof choice !== 'object' || Array.isArray(choice) ||
+          (choice.index != null && !Number.isInteger(choice.index)) ||
+          (choice.delta != null && (typeof choice.delta !== 'object' || Array.isArray(choice.delta))) ||
+          (choice.delta?.tool_calls != null && !Array.isArray(choice.delta.tool_calls))) {
+        throw new Failure('provider_stream');
+      }
       if (choice.index !== 0) continue;
       if (choice.finish_reason && !['stop', 'tool_calls'].includes(choice.finish_reason)) throw new Failure('provider_stream');
       sawChoice = true;
@@ -113,7 +122,8 @@ async function readAssistant(body: ReadableStream<Uint8Array>): Promise<Message>
         const { index, id, type, function: fields } = fragment;
         if (!Number.isInteger(index) || index < 0 || index >= 128 ||
             (id != null && typeof id !== 'string') ||
-            (type && type !== 'function') ||
+            (type != null && type !== '' && type !== 'function') ||
+            (fields != null && (typeof fields !== 'object' || Array.isArray(fields))) ||
             (fields?.name != null && typeof fields.name !== 'string') ||
             (fields?.arguments != null && typeof fields.arguments !== 'string')) throw new Failure('provider_stream');
         const prior = calls.get(index);

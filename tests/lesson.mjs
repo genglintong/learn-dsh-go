@@ -1,13 +1,27 @@
 import { spawnSync } from 'node:child_process';
+import { lesson } from './course-map.mjs';
 
-const chapter = process.argv[2];
-if (!/^(0[1-6])$/.test(chapter ?? '')) {
-  console.error('Usage: npm run lesson -- 01 (choose 01–06)');
+function launch(command, args) {
+  const result = spawnSync(command, args, { stdio: 'inherit' });
+  return result.status ?? 1;
+}
+
+const selection = process.argv[2];
+let chapter = selection;
+if (/^(0[0-9][0-9]|100)$/.test(selection ?? '') && selection !== '000') {
+  const number = Number(selection);
+  const { file, gate } = lesson(number);
+  console.log(`Lesson ${selection} · ${file} · stage ${gate}`);
+  if (number === 100) process.exit(launch('npm', ['run', 'verify']));
+  chapter = gate;
+}
+if (!/^(0[1-7])$/.test(chapter ?? '')) {
+  console.error('Usage: npm run lesson -- 001 (001–100) or -- 01 (stage 01–07)');
   process.exit(2);
 }
-const build = spawnSync('npm', ['run', 'build'], { stdio: 'inherit' });
-if (build.status !== 0) process.exit(build.status ?? 1);
-const check = spawnSync(process.execPath, [
+
+const build = launch('npm', ['run', 'build']);
+if (build !== 0) process.exit(build);
+process.exit(launch(process.execPath, [
   '--test', '--test-name-pattern', `^chapter ${chapter} `, 'tests/contract.mjs',
-], { stdio: 'inherit' });
-process.exit(check.status ?? 1);
+]));
