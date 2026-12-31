@@ -7,7 +7,7 @@ import { Failure } from './errors.js';
 import { knownNativeEventType } from './sdk-native-event-types.js';
 import { supportsNativeV2 } from './sdk-native-v2.js';
 import { canPriceSurfaceEvent } from './sdk-surface-tokens.js';
-import { acquireFileLock } from './sdk-lock.js';
+import { acquireSessionLease } from './sdk-lock.js';
 import { object, type Fields, type SDKEvent, type SDKEventRow } from './sdk-timeline.js';
 import { validDirectory } from './sdk-directory.js';
 import { configuredDshHome } from './deepseek-upload-index.js';
@@ -137,7 +137,7 @@ export async function findNativeSDKLog(root: string | undefined, id: string, com
 }
 
 export async function acquireNativeSDKLease(path: string): Promise<() => Promise<void>> {
-  if (process.platform !== 'win32') return acquireFileLock(path, true);
+  if (process.platform !== 'win32') return acquireSessionLease(path);
   const { default: koffi } = await import('koffi');
   const kernel = koffi.load('kernel32.dll');
   const create = kernel.func('__stdcall', 'CreateSemaphoreW', 'intptr_t', ['void *', 'int', 'int', 'str16']);

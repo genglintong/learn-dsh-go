@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { mkdir, open, stat } from 'node:fs/promises';
+import { lstat, mkdir, open } from 'node:fs/promises';
 import { constants as osConstants } from 'node:os';
 import { join, toNamespacedPath } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -11,22 +11,29 @@ type Acquire = (path: string, exclusive: boolean) => Promise<Release>;
 
 export const sdkSessionDirectory = (root: string, id: string) => join(root, '.sdk', id);
 
+class ReplacedLock extends Error {}
+
 function unixBinding(native: typeof koffi): Acquire {
   const flock = native.load(null).func('int flock(int fd, int operation)');
   const shared = 1, exclusiveLock = 2, nonblocking = 4;
   return async (path, exclusive) => {
-    const file = await open(path, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW, 0o600);
+    const file = await open(path, constants.O_CREAT | constants.O_RDWR | constants.O_NONBLOCK | constants.O_NOFOLLOW, 0o600);
     try {
       if (flock(file.fd, (exclusive ? exclusiveLock : shared) | nonblocking) !== 0) {
         const errno = native.errno();
         const { EAGAIN, EWOULDBLOCK } = osConstants.errno;
         throw new Failure(errno === EAGAIN || errno === EWOULDBLOCK ? 'session_already_open' : 'session_io');
       }
-      const [locked, current] = await Promise.all([file.stat({ bigint: true }), stat(path, { bigint: true })]);
-      if (locked.dev !== current.dev || locked.ino !== current.ino) throw new Failure('session_io');
+      const locked = await file.stat({ bigint: true });
+      const current = await lstat(path, { bigint: true }).catch(error => {
+        if (error.code === 'ENOENT') throw new ReplacedLock();
+        throw error;
+      });
+      if (!locked.isFile() || !current.isFile()) throw new Failure('session_io');
+      if (locked.dev !== current.dev || locked.ino !== current.ino) throw new ReplacedLock();
       return () => file.close();
     } catch (error) {
-      await file.close().catch(() => {});
+      await file.close();
       throw error;
     }
   };
@@ -67,11 +74,28 @@ function windowsBinding(native: typeof koffi): Acquire {
 let binding: Promise<Acquire> | undefined;
 
 export async function acquireFileLock(path: string, exclusive: boolean): Promise<Release> {
+  return acquire(path, exclusive, false);
+}
+
+// Only native session writers retry identity changes. A competing flock
+// holder is a different condition and must be reported immediately.
+export async function acquireSessionLease(path: string): Promise<Release> {
+  return acquire(path, true, true);
+}
+
+async function acquire(path: string, exclusive: boolean, session: boolean): Promise<Release> {
   try {
     binding ??= import('koffi').then(({ default: native }) => (
       process.platform === 'win32' ? windowsBinding(native) : unixBinding(native)
     ));
-    return await (await binding)(path, exclusive);
+    const lock = await binding;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { return await lock(path, exclusive); }
+      catch (error) {
+        if (!session || !(error instanceof ReplacedLock)) throw error;
+      }
+    }
+    throw new Failure('session_already_open');
   } catch (error) {
     if (error instanceof Failure) throw error;
     throw new Failure('session_io');

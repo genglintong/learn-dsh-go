@@ -1,3 +1,5 @@
+import { registerSettlements } from './sdk-settlement.mjs';
+import { registerLeaseCases } from './sdk-lease.mjs';
 import { registerProjectionComponent } from './projection-component.mjs';
 import { registerApplications } from './applications.mjs';
 import { registerModelHost } from './sdk-default-model.mjs';
@@ -11873,6 +11875,13 @@ for (const writer of spawnPorts) for (const reader of spawnPorts) {
       } finally { reached.resolve(); stop.resolve(); }
     });
 }
+
+registerLeaseCases({ spawnPorts, withControlTree, messagesAnswer, v4LogFor, controlScope });
+
+registerSettlements({
+  spawnPorts, withControlTree, controlSpawn, projectWrite, v4LogFor, controlScope, observedV4, closeInputs,
+  anchoredInputs, isInbox, readV4Rows, inputOccurrence, controlPatch, projectPatch,
+});
 
 const delegatedPorts = spawnPorts.filter(p => p[0] !== 'Original' ||
   process.env.DSH_TEST_PERMISSION_PLUGIN && process.env.DSH_TEST_PERMISSION_BASH);

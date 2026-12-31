@@ -8,6 +8,8 @@ import (
 	"syscall"
 )
 
+const lockOpenFlags = syscall.O_NOFOLLOW | syscall.O_NONBLOCK
+
 func try(file *os.File, exclusive bool) (bool, error) {
 	mode := syscall.LOCK_SH
 	if exclusive {

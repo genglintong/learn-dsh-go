@@ -8,6 +8,8 @@ import (
 
 var lockFileEx = syscall.NewLazyDLL("kernel32.dll").NewProc("LockFileEx")
 
+const lockOpenFlags = 0
+
 func try(file *os.File, exclusive bool) (bool, error) {
 	const (
 		failImmediately = 1

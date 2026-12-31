@@ -88,6 +88,12 @@
 
 [Go 的交接顺序](../go/cmd/dsh/sdk_spawn.go)和 [TS 的跟踪集合](../ts/sdk-spawn.ts)都由宿主管理。默认允许一层同进程子任务。仅加载上述三个插件时，子会话看得到委派工具，默认在再次调用时收到深度错误。参见[多层委派](#sdk-多层委派)。V4 使用原版 spawn 的 `continuable` 描述，可由原版读回父目录。父档和子档各自提交，不能保证突然断电时两档同时发布。恢复已完成父任务不会重派已有子任务，也不接受通过公共 `session/resume` 直接恢复子会话。
 
+### 父档的通知与 V4 写权
+
+恢复只从父档已持久化的输入重建待办。孩子的 `turn/end`、文件写入和 `subagent.finished` 各自只能证明对应动作。父档尚无入队记录时，`session/resume` 加 `session/wait` 不会凭空造一条通知。新问题到来时，尚未被消费的通知只交付一次，已成为历史的内容可以随以后请求重发。核对方式见[第 38 章](../book/38-lease.md)。
+
+在 macOS，原生 JSONL 写者取得 `session.lock` 后复核同一个普通文件。路径消失或指向另一个普通文件时，释放旧句柄并重新打开，合计最多三次。持续变化归为 `session_already_open`。若内核报告已被占用，当次就拒绝。其余 IO 错误归为 `session_io`。课程还拒绝最终路径上的符号链接。这个规则只适用于获取会话写权，不改变可取消的缓存锁等待策略。
+
 ## 用模型工具控制本地子会话
 
 把刚才的补丁换成 [control.patch.yml](../examples/control.patch.yml)，保留原生 `DSH_HOME` 和空的 `DSH_STORE`。新增的 `session-query-sqlite` 配置为 `path: ":memory:"` 和 `openAt: never`。课程只从父级 V4 目录构造当前树的投影，没有启动通用 SQLite 查询服务。`tool-subagent-control` 让根和本地孩子都能看到下表的工具，在该条目下设置 `config: {interrupt: false}` 可去掉最后一项。子级没有继续委派的权限。`subagent` 条目可单设 `config: {maxActiveSubagents: 1}`，取值须为正的安全整数。

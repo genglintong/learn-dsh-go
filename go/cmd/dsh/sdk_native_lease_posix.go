@@ -20,7 +20,7 @@ func syncNativeDirectory(path string) error {
 func publishNativeFile(from, to string) error { return os.Link(from, to) }
 
 func nativeSDKLease(path string) (func(), error) {
-	lock, err := filelock.Acquire(path, true)
+	lock, err := filelock.AcquireSession(path)
 	if err != nil {
 		return nil, err
 	}

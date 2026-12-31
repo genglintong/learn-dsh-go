@@ -320,7 +320,7 @@ node --test --test-name-pattern='chapter 10 SDK project' tests/contract.mjs
 
 ```sh
 npm run build
-node --test --test-name-pattern='SDK (recovery|family)' tests/contract.mjs
+node --test --test-name-pattern='SDK (recovery|family|settlement|lease )' tests/contract.mjs
 ```
 
 加上与基线相同的 `@deepseek-ai/dsh@0.2.3-alpha.3`。最后两个文件取同版本 `@deepseek-ai/dsh-bash-sandbox` 和 `@deepseek-ai/dsh-permission-presets` 的构建入口。它们只用于让原版加载权限预设，课程端没有借用这些模块。实际运行在 macOS，原版使用 Node 24。
@@ -330,7 +330,7 @@ DSH_TEST_SUBAGENT_NODE=/path/to/node \
 DSH_TEST_SUBAGENT_BIN=/path/to/dsh/lib/bin.js \
 DSH_TEST_PERMISSION_BASH=/path/to/dsh-bash-sandbox/lib/index.js \
 DSH_TEST_PERMISSION_PLUGIN=/path/to/dsh-permission-presets/lib/index.js \
-node --test --test-name-pattern='SDK (recovery|family)' tests/contract.mjs
+node --test --test-name-pattern='SDK (recovery|family|settlement|lease )' tests/contract.mjs
 ```
 
 [共享脚本](../tests/contract.mjs)中的箭头左边是写者，右边是接手者。`Original` 才代表实际启动官方进程。下表列出实验选择的故障位置和观察方式。所有数据都是脚本生成的临时项目、消息、模型回答和 V4 文件。
@@ -342,6 +342,14 @@ node --test --test-name-pattern='SDK (recovery|family)' tests/contract.mjs
 | [36 文件权限](../book/36-worker.md) | 父级读完、子级盲改、自己读改、父级再改。另测仅开放读取。再装权限服务 | 先看工具表再查磁盘。三种预设比较子会话头之后的事件次序、来源和批准策略，工作区只读预设另经 6 个异端交接 |
 | [37 未知结果](../book/37-outcome.md) | 写出初稿，保留到已开始但无结果，加一次人工修改。另模拟调用尚未开始且没有文件 | 3 × 3 检查 `TOOL_OUTCOME_UNKNOWN` 的来源、次序和独立文件读取。三端各验 `TOOL_NOT_STARTED` 没有来源序号 |
 | [38 写权](../book/38-lease.md) | 根会话仍在写时让另一进程尝试恢复，然后结束原写者。库存结果已经入队 | 3 × 3 检查竞争期间日志未变、写者死亡后可接手、锁文件身份稳定、通知交付一次、库存任务没有重派 |
+
+### 把通知的写入时刻提前一行或推迟一行
+
+[第 38 章](../book/38-lease.md)现在有三个独立的检查点。单独复跑时将上面的筛选条件改成 `'SDK (settlement |lease |recovery .*protects a live parent)'`。只需提供前两个原版环境变量。
+
+1. [库存收据](../tests/sdk-settlement.mjs)让孩子执行 `write`，再答复父级。正常结束各测一次。在忙碌父级的收件箱写入前、写入后分别保留一份日志前缀。每种时点都做原版、Go、TS 三乘三接手，合计 21 项。保留前缀的实验只改临时副本。两次重开都能等到空闲，文件身份、修改时间和子档保持原状。父档没有入队记录时，两次追问均看不到答复。有记录时两次各带一份历史，只有一个同 ID 的 `user/message`。
+2. 原版 [notifySettlement 的前后顺序](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/subagent/subagent/src/manager.ts#L1304-L1346) 是释放名额、尝试通知直属父级、发结束事件。通知之前会检查父级活跃状态。课程的 [Go](../go/cmd/dsh/sdk_spawn.go) 与 [TS](../ts/sdk.ts) 同样依赖父档的持久化输入。没有从独立子档推断一次新的派发。另 9 项竞争实验在旧写者还活着时先试抢锁，再在原写者退出后恢复。
+3. [路径替换实验](../tests/sdk-lease.mjs)给 Go 临时构建加 `-overlay`，给两个 Node 子进程加 `--import`。只在打开指定测试锁文件后挪走它，保留各自的内核加锁、文件身份检查与 SDK 路由。三方各跑一项，覆盖连续换名两次、删除一次、连续换名三次，以及活写者竞争。打开次数分别为 3、2、3。第一个成功的恢复按[原版 Session 构造函数](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/session/src/index.ts#L424-L431)补一条 `session/end-seed`，没有重写旧记录。争抢失败没有追加。这里复核的是 macOS 常规文件，未推演任意文件系统。
 
 ### 哪些结果要分开解读
 
