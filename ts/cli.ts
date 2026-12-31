@@ -1,5 +1,6 @@
 import { App } from './app.js';
 import { DeepSeek } from './deepseek.js';
+import { serve } from './rpc.js';
 import { Failure } from './errors.js';
 import { maxRounds, scripted } from './runtime.js';
 import { Journal } from './store.js';
@@ -22,12 +23,18 @@ function boot(): App {
 }
 
 async function cli(args: string[]): Promise<number> {
-  if (args.length !== 2 || (args[0] !== 'run' && args[0] !== 'replay')) {
-    process.stderr.write('usage: dsh run <prompt> | replay <session>\n');
+  const rpc = args.length === 1 && args[0] === 'rpc';
+  const command = args.length === 2 && (args[0] === 'run' || args[0] === 'replay');
+  if (!rpc && !command) {
+    process.stderr.write('usage: dsh run <prompt> | replay <session> | rpc\n');
     return 2;
   }
   try {
     const app = boot();
+    if (rpc) {
+      await serve(app);
+      return 0;
+    }
     const result = args[0] === 'run' ? await app.run(args[1]) : await app.replay(args[1]);
     process.stdout.write(JSON.stringify(result) + '\n');
     return 0;

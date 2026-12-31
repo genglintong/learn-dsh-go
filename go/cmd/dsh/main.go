@@ -12,13 +12,21 @@ import (
 func main() { os.Exit(cli(os.Args[1:])) }
 
 func cli(args []string) int {
-	if len(args) != 2 || (args[0] != "run" && args[0] != "replay") {
-		fmt.Fprintln(os.Stderr, "usage: dsh run <prompt> | replay <session>")
+	rpc := len(args) == 1 && args[0] == "rpc"
+	command := len(args) == 2 && (args[0] == "run" || args[0] == "replay")
+	if !rpc && !command {
+		fmt.Fprintln(os.Stderr, "usage: dsh run <prompt> | replay <session> | rpc")
 		return 2
 	}
 	app, err := boot()
 	if err != nil {
 		return fail(err)
+	}
+	if rpc {
+		if err := serve(context.Background(), os.Stdin, os.Stdout, app); err != nil {
+			return fail(err)
+		}
+		return 0
 	}
 	var output any
 	switch args[0] {
