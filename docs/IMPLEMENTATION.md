@@ -2,6 +2,11 @@
 
 第一次来从 [Go 主线](../book/README.md) 进入。这里按本次实现、验证方法和历史阶段记录进展。章号是读者的实现顺序，三位课号是可以回查的小实验，教学快照和 SDK 阶段沿用各自编号。历史记录反映当时的验证范围，以本页顶部最新一轮实测为准。
 
+## macOS 作业取消与权限对照
+
+- [第 82 章](../book/82-handoff.md)新增两种关闭输出的子进程。旧实现提前强停，Go 和 TS 都缺少清理标记。修复后[三端的四组测试](original-dsh.md#主进程退出之后的清理)共 12 项通过。`(cd go && go test -race -count=1 ./internal/jobs ./internal/timer)` 通过。
+- [权限预设](labs/sdk-parity.md#53-活会话怎样切换权限预设)固定 Cordis 版本后，第 57、58 阶段的原版对照通过。另跑第 53、54 阶段，原版按次批准、拒绝、取消、无审批通道及参数检查通过。记录了 Cordis 4.2.1 聚合错误与固定源码的区别。
+
 ## 审批未答时关机，再换模型
 
 - [第 37 章](../book/37-outcome.md#4三张写入申请第二张还在等你点头)在第二条 `tool/call` 持久化后直接结束写者。第一次重开换模型，第二次重开读文件。按[原版入口与 Hook 配置](sources.md#工具目录更新与调用时点)运行 `node --test --test-name-pattern='SDK interrupted writes |^chapter 10 SDK project .*gates a patch' tests/contract.mjs`，9 对接手和 3 个单次许可测试通过。

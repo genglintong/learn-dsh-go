@@ -30,7 +30,7 @@ P0 先解决可能丢失工作或执行越权操作的问题。P1 让开发者�
 
 [父子会话交接](original-dsh.md#进程退出时的交接)已实测。孩子写完文件、父档还没有收到通知时，三方都不会擅自补发。父档已入队时只锚定一次。另修正了 V4 写者在文件被替换时应有限次重新打开的差异。先从[第 38 章](../book/38-lease.md)复跑，再查[对齐账本](parity.md)。
 
-[日程重开](labs/calendar.md#6提醒已送到下一分钟能再送吗)发现第一条请求到达时两端都已经提前推进任务表，现已修正。缺收据的独立反例与原版一致。[三笔写入与恢复选模](original-dsh.md#在第二笔审批时关掉进程)已验九种交接。接着验证审批取消、终端与作业清理。对照原版可见行为时同时核对调用次数、父子日志、文件内容和下一次请求。把已有失败输入和补救动作留给读者。
+[日程重开](labs/calendar.md#6提醒已送到下一分钟能再送吗)发现第一条请求到达时两端都已经提前推进任务表，现已修正。缺收据的独立反例与原版一致。[三笔写入与恢复选模](original-dsh.md#在第二笔审批时关掉进程)已验九种交接。[作业停止](original-dsh.md#主进程退出之后的清理)已对照 macOS 的普通进程组。下次从同一轮里批准一笔写入、再试普通命令和撤销入手，核对下一次请求、文件和终端是否仍在。对照原版可见行为时同时核对调用次数、父子日志、文件内容和下一次请求。把已有失败输入和补救动作留给读者。
 
 ## 两个小实验做到哪里停
 
@@ -104,7 +104,7 @@ npm run compare:book -- "$DSH_UPSTREAM"
 | M06 | `token-meter` `compaction-basic` `image-offload` | 部分 | 压力、用量、手动和自动压缩有实验。跨会话统计、全部模型计价待补 |
 | M07 | `agent` `agent-loop` `tools` `tool-registry-native` | 部分 | [循环](../go/harness/runtime.go)、[两层注册表](../book/152-ptcroot.md)、并行与排空已实现。仍缺所有工具提供方的动态注册、完整 Hook 与重入组合。 |
 | M08 | `filesystem` `tool-fs` | 部分 | SDK 最小配置的文件工具仍只开放图片。显式开启 [read、write、edit、apply_patch](protocol.md#sdk-项目文件工具) 后可操作当前目录。三方核对了冲突、补丁、元数据和重启。路径别名与远端故障未完全覆盖。Windows 不列入验收 |
-| M09 | `sandbox` `sandbox-policy` `subprocess` `pty` `terminal-bash` `persistent-bash` | 部分 | 本机 PTY 和受限权限路径已测。macOS 系统隔离、进程树退出与资源回收仍需验证 |
+| M09 | `sandbox` `sandbox-policy` `subprocess` `pty` `terminal-bash` `persistent-bash` | 部分 | 本机 PTY、[macOS 沙箱](labs/sdk-parity.md#52-权限预设怎样约束-bash-写入)与[同组子进程停止](original-dsh.md#主进程退出之后的清理)已测。跨组进程与异常退出的资源回收未覆盖 |
 | M10 | `terminal-pwsh` `persistent-pwsh` | 部分 | [第 131–136 章](../book/131-shellscope.md)在 macOS 以真实 PowerShell 7 通过原版、Go 和 TS 对照。已实现 Go ConPTY 与 TS 的 Windows 终端分支。Windows 原生交互和 Linux 输入探测未实测，均不列入当前计划 |
 | M11 | `timer` `jobs` `mcp-resources` | 部分 | [命令作业](../book/81-jobslot.md)、[工作流](../book/176-flowjob.md)和[输出观察](../book/178-watchoffset.md)覆盖两条读取路径、独立订阅、取消与退出。[计时器](../book/88-ticks.md)与 [MCP 资源](../book/91-mcpcursor.md)分别核对。仍有多层资源和第三方作业来源适配待验。 |
 

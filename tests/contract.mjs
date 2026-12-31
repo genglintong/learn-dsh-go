@@ -501,8 +501,11 @@ for (const port of resumePorts) {
 }
 
 const originalPermissionBin = process.env.DSH_TEST_PERMISSION_BIN;
+const permissionCordis = new URL('./official-cordis.mjs', import.meta.url);
+permissionCordis.searchParams.set('root', process.env.DSH_TEST_PERMISSION_CORDIS_ROOT ?? '');
+const permissionNodeArgs = process.env.DSH_TEST_PERMISSION_CORDIS_ROOT ? ['--import', permissionCordis.href] : [];
 const permissionPorts = originalPermissionBin
-  ? [['Original', process.env.DSH_TEST_PERMISSION_NODE || process.execPath, [originalPermissionBin]]]
+  ? [['Original', process.env.DSH_TEST_PERMISSION_NODE || process.execPath, [...permissionNodeArgs, originalPermissionBin]]]
   : ports;
 for (const port of permissionPorts) {
   test(`chapter 57 ${port[0]} applies and restores sandboxed Bash permission presets`,

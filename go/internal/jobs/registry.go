@@ -32,6 +32,7 @@ type Registry struct {
 	hub        observerHub
 	trackedIDs []string
 	mu         sync.Mutex
+	groups     sync.WaitGroup // A canceled group can outlive its direct shell.
 	cfg        Config
 	jobs       map[string]*job
 	order      []string
@@ -230,9 +231,6 @@ func (r *Registry) register(c Command) (*job, *harness.ToolOutput) {
 // notification decision against the current, not historical, waiter set.
 func (r *Registry) settle(j *job) {
 	j.timers.Close()
-	if j.status == "stopping" {
-		stop(j.cmd, true)
-	}
 	r.pump(j, true)
 	j.out.close()
 	j.err.close()
@@ -291,14 +289,7 @@ func (r *Registry) cancel(j *job, cause, reason string) {
 		j.taskCancel()
 		return
 	}
-	stop(j.cmd, false)
-	j.timers.Timeout(time.Duration(r.cfg.Grace)*time.Millisecond, func() {
-		r.mu.Lock()
-		defer r.flush()
-		if j.status == "stopping" {
-			stop(j.cmd, true)
-		}
-	})
+	r.terminate(j.cmd)
 }
 
 func (r *Registry) Run(ctx context.Context, c Command) harness.ToolOutput {
@@ -461,6 +452,9 @@ func (r *Registry) Close() {
 	for _, done := range wait {
 		<-done
 	}
+	// Closing the job drains its output, not necessarily its workers.
+	// cancel starts every group observer under mu, before the wait above.
+	r.groups.Wait()
 	// Announce removals before releasing listeners so a live view cannot
 	// retain dead rows through a reload. forget shortens the table.
 	r.mu.Lock()

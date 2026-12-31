@@ -11,6 +11,7 @@ import {
 import { basename } from 'node:path';
 import { powerCommand, powerEnvironment } from './pwsh.js';
 import { TimerScope } from './timer.js';
+import { ProcessGroups } from './jobs-groups.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -123,6 +124,7 @@ class Job {
     readonly tracked: boolean,
     readonly config: CommandConfig,
     readonly observers: Observers,
+    private readonly groups: ProcessGroups,
     readonly rootId = callId
   ) {}
   get active() {
@@ -217,14 +219,6 @@ class Job {
     }
     return this.delta.take([this.out.path, this.err.path]);
   }
-  private signalGroup(sig: NodeJS.Signals) {
-    const pid = this.proc?.pid;
-    if (!pid || pid <= 1) return;
-    try {
-      if (process.platform === 'win32') this.proc?.kill(sig);
-      else process.kill(-pid, sig);
-    } catch {}
-  }
   cancel(cause: 'kill' | 'teardown', reason?: string) {
     if (this.status !== 'running') return;
     this.status = 'stopping';
@@ -235,10 +229,7 @@ class Job {
       this.controller.abort();
       return;
     }
-    this.signalGroup('SIGTERM');
-    this.timers.timeout(() => {
-      if (this.status === 'stopping') this.signalGroup('SIGKILL');
-    }, this.config.graceMs);
+    if (this.proc) this.groups.terminate(this.proc, this.config.graceMs);
   }
   private async announce() {
     const bounded = (text: string) => ([...text].length <= 512 ? text : [...text].slice(0, 511).join('') + '…');
@@ -261,7 +252,6 @@ class Job {
   async settle(exit: number | null, signal: NodeJS.Signals | null) {
     if (!this.active) return;
     this.timers.dispose();
-    if (this.status === 'stopping') this.signalGroup('SIGKILL');
     this.pump(true);
     this.out.close();
     this.err.close();
@@ -354,6 +344,7 @@ export class Jobs {
   private closed = false;
   constructor(readonly config: CommandConfig) {}
   private readonly observers = new Observers();
+  private readonly groups = new ProcessGroups();
   subscribe(filter: Filter, listen: (event: JobEvent) => void) {
     if (this.closed) return () => {};
     return this.observers.subscribe(filter, listen);
@@ -496,6 +487,7 @@ export class Jobs {
       true,
       this.config,
       this.observers,
+      this.groups,
       task.rootCallId
     );
     job.controller = new AbortController();
@@ -574,7 +566,8 @@ export class Jobs {
       bg,
       bg || (this.config.controls && this.config.promotes && !full),
       this.config,
-      this.observers
+      this.observers,
+      this.groups
     );
     this.jobs.set(id, j);
     try {
@@ -649,6 +642,7 @@ export class Jobs {
     const current = [...this.jobs.values()];
     for (const job of current) job.cancel('teardown');
     await Promise.all(current.map((j) => j.done));
+    await this.groups.drain();
     for (const job of current) {
       if (this.jobs.delete(job.id)) job.remove();
     }

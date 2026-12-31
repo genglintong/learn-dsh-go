@@ -985,6 +985,19 @@ npm run lesson -- 57
 
 ## 53. 活会话怎样切换权限预设
 
+**先确认原版的依赖。** 固定的 DSH 快照在 [Cordis 清单](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/vendor/cordis/package.json)中使用 `4.2.0-alpha.2`。[emit](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/vendor/cordis/src/events.ts#L207-L210) 直接调用回调。用同版 DSH 发行包和 Cordis 4.2.1 重做第二步，错误号仍为 `-32603`，但消息变成了 `one or more listeners of event "internal/dispatch" failed`。换回固定依赖，具体拒绝原因重新出现。
+
+如果本机原版安装解析到其他版本，可以临时指定固定的依赖。只做课程双端测试时跳过这一步。以下命令从 npm 安装到新目录，请在可信环境中执行。使用 Node.js 24.22.3 运行原版，课程测试仍可使用 Node.js 22.23.2。
+
+```sh
+cordis_test_dir="$(mktemp -d)"
+npm install --prefix "$cordis_test_dir" --ignore-scripts --no-audit --no-fund --save-exact \
+  @deepseek-ai/cordis@4.2.0-alpha.2 @deepseek-ai/cosmokit@1.10.0-alpha.2
+export DSH_TEST_PERMISSION_CORDIS_ROOT="$cordis_test_dir/node_modules"
+```
+
+[预加载器](../../tests/official-cordis.mjs)只在下面两个权限阶段的原版子进程中替换 `@deepseek-ai/cordis` 的解析位置。它不改已安装的 CLI，不改变 Go 和 TS 的运行路径。复跑第 57 阶段时沿用上节命令。用完可执行 `unset DSH_TEST_PERMISSION_CORDIS_ROOT`。
+
 ```sh
 DSH_TEST_PERMISSION_BIN="$dsh_release_bin" DSH_TEST_PERMISSION_NODE="$dsh_release_node" \
   DSH_TEST_PERMISSION_PLUGIN="$dsh_permission_presets_module" DSH_TEST_PERMISSION_BASH="$dsh_bash_sandbox_module" \

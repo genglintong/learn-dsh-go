@@ -993,3 +993,16 @@ node --test --test-name-pattern='SDK profile editor |SDK model host ' tests/cont
 [三端重开实验](labs/calendar.md#6提醒已送到下一分钟能再送吗)从同一到期点追到 V4 日志和下一次请求。先检查原版 [deliverDue](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/schedule/schedule/src/runtime.ts#L266-L282) 如何先过滤，再跟 [recoverOutstandingExecution](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/schedule/schedule/src/runtime.ts#L342-L379) 和 [remove](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/core/agent-loop/src/inbox.ts#L245-L250)。同一条消息可能对应多项任务。只要它还在队列，就得把这些任务一起挂到原会话的空闲信号上。
 
 [Go](../go/cmd/dsh/sdk_schedule_recovery.go) 和 [TS](../ts/sdk.ts) 分别用通道和 Promise 表示这个信号。两端从宿主已加载的会话中查找收件箱，原版还能激活未载入的目标和查询归档状态。日志里的移出与重新入队依旧是两个动作。不据此推断它们之间停机也能自行恢复。缺少 `lastDelivery` 时，三端都观察到重复提醒。
+
+### 主进程退出之后的清理
+
+在 macOS 设好[原版项目入口](sources.md#工具目录更新与调用时点)的 `DSH_TEST_PROJECT_NODE` 和 `DSH_TEST_PROJECT_BIN`，从仓库根目录运行。仅用临时目录与合成数据。
+
+```sh
+npm run build
+node --test --test-name-pattern='checks the process group after its leader exits|promotes an existing command once|disabling background keeps the deadline' tests/contract.mjs
+```
+
+1. 对照原版 [alive](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/subprocess/subprocess-local/src/spawn.ts#L222-L260) 与 [observeRangeExit](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/subprocess/subprocess-local/src/spawn.ts#L338-L358)。直接命令的完成和组内最后一个成员退出各有自己的观察点。
+2. 在 [Go](../go/internal/jobs/process_unix.go) 与 [TS](../ts/jobs-groups.ts) 的实现上做[第 82 章](../book/82-handoff.md#第四步主-shell-已经退出谁负责最后一个子进程)的两种取消。子进程关闭输出管道后，主进程退出仍不能立刻强杀它。检查作业事件、真实子进程是否消失和临时文件，不能单看输出状态。
+3. 三方各测配合清理、忽略普通停止、前台超时转后台、禁止转后台，共 12 项。课程在强停之后最多额外观察约一秒，探测出错也会停止给该编号发信号。原版还区分部分平台错误。本次只验证了 macOS 一般同组子进程，没有承诺清理自行切换进程组的程序。

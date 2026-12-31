@@ -175,6 +175,50 @@ export function registerJobContracts({
       },
       '- id: jobs\n  config: {pumpPollMs: 20}\n' + jobPatch
     );
+    if (process.platform === 'darwin') for (const cooperative of [true, false]) run(
+      'checks the process group after its leader exits ' + (cooperative ? 'cleanup' : 'deadline'),
+      async ({ workspace, invoke, events, shutdown }, t) => {
+        const file = name => join(workspace, name);
+        // The worker closes both output pipes. EOF tells us the direct shell
+        // has returned but says nothing about its worker's cleanup handler.
+        const worker = [
+          cooperative ? "trap 'printf started > signal; sleep 0.15; printf done > cleanup; exit 0' TERM" : "trap '' TERM",
+          'printf ready > ready',
+          'for i in {1..180}; do [ ! -e release ] || exit 0; sleep 0.05; done',
+          'printf timeout > expired',
+        ].join('; ');
+        const command = '( ' + worker + ' ) </dev/null >/dev/null 2>&1 & child=$!; echo "$child" > worker; wait "$child"';
+        try {
+          const [started] = await invoke([shellCall('start', command, { run_in_background: true })]);
+          const id = jobShellID(started);
+          await awaitJob(t, () => existsSync(file('ready')) && existsSync(file('worker')));
+          const pid = Number(await readFile(file('worker'), 'utf8'));
+          assert.ok(Number.isSafeInteger(pid) && pid > 1);
+          const alive = () => {
+            try { process.kill(pid, 0); return true; }
+            catch (e) { if (e.code === 'ESRCH') return false; throw e; }
+          };
+          assert.equal(alive(), true);
+          const [k, end] = await invoke([
+            jobAction('stop', 'kill', id, { reason: 'end-of-shift' }),
+            jobAction('summary', 'output', id, { wait: true, timeout_ms: 4000 }),
+          ]);
+          assert.equal(projectText(k), 'requested cancellation of job ' + id);
+          assert.match(projectText(end), /\[status: killed, signal: SIG(?:TERM|KILL); end-of-shift\]$/);
+          await awaitJob(t, () => !alive());
+          assert.equal(existsSync(file('expired')), false, 'worker escaped the group deadline');
+          assert.equal(existsSync(file('cleanup')), cooperative, 'worker must get its own cleanup interval');
+          assert.deepEqual(jobChanges(events).map(e => [e.type, e.cause]), [
+            ['job/registered', undefined], ['job/settled', 'kill'],
+          ]);
+          await shutdown();
+          assert.equal(alive(), false);
+        } finally {
+          await writeFile(file('release'), '');
+        }
+      },
+      jobPatch.replace('timeoutMs: 60000', 'timeoutMs: 60000, graceMs: 650'),
+    );
     run(
       'promotes an existing command once and cancels its child process group',
       async ({ workspace, invoke, events, shutdown }, t) => {
