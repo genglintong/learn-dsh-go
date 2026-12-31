@@ -1,0 +1,18 @@
+{
+  "name": "dsh-lesson",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build:ts": "tsc",
+    "build:go": "cd go && go build -o ../dist/dsh-go ./cmd/dsh",
+    "build": "npm run build:ts && npm run build:go",
+    "lesson": "node tests/lesson.mjs",
+    "verify": "npm run build && npm run check:go && node --test tests/contract.mjs",
+    "check:go": "cd go && test -z \"$(gofmt -l .)\" && go vet ./... && go test ./..."
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "typescript": "5.8.3"
+  }
+}

@@ -1,0 +1,19 @@
+# 运行时契约
+
+`run <prompt>` 成功时向 stdout 写一行 `{"text":"…","events":[…]}`。失败时 stdout 为空，stderr 只写稳定错误码，退出码为 1。用法错误为 2。事件在每个回合从 1 开始递增，`round` 是从 1 开始的模型请求序号。工具异常写进 `tool.result` 的 `code` 并作为工具文本回填，模型仍有机会给出答复。
+
+| 事件 | 字段 |
+| --- | --- |
+| `turn.started` | `seq,type` |
+| `model.request` | `seq,type,round` |
+| `tool.request` | `seq,type,round,tool,callId` |
+| `tool.result` | 上一行字段，加 `text`，失败时再加 `code` |
+| `turn.completed` | `seq,type` |
+
+消息使用 `user`、`assistant`、`tool` 三种角色。助手可以同时携带文本和工具调用。先追加一条带完整调用列表的助手消息，再按工具调用次序追加结果消息。请求中仅主动暴露当前 profile 的 schema，执行工具前还会重新检查权限。`DSH_MAX_ROUNDS` 接受十进制整数 1–20，默认 4。最后一轮仍请求工具时返回 `round_limit`，该批工具不执行。
+
+用 `DSH_STORE` 选择本地目录，默认 session 为 `demo`，`DSH_SESSION` 可覆盖。session ID 为 1–64 个 ASCII 字母、数字、下划线或连字符。每个完成的 turn 产生一个版本固定为 1 的不可变 JSON 文件，包含新增消息和事件，文件名为八位 revision。`replay <session>` 读取这组记录。运行时加载连续 revision，失败回合保持原 journal，提交竞争返回 `session_conflict`。文件内容会同步后原子提交，部署模型是本地文件系统，断电时目录元数据的持久性由文件系统决定。使用合成 prompt；回放文件包含完整课程消息。
+
+`DSH_PROVIDER=deepseek` 使用 Bearer 鉴权、`DSH_MODEL` 指定模型并禁用 thinking。它发送 `stream: true`，读取 SSE 的 `choices[0].delta`（choice index 0）直至 `[DONE]`。从同一个 tool index 合并函数名、参数片段等字段，再按 index 排序。HTTP 失败返回 `provider_http`，无法读取或识别完整流返回 `provider_stream`，传输错误返回 `provider_transport`。若未选择 provider，使用 `scripted`。
+
+`rpc` 使用逐行 JSON-RPC 2.0，可调用 `run({prompt, session?})`、`replay({session})`、`shutdown()`。服务器按 stdin 顺序处理，一次只驱动一个 turn，stdout 每行一个响应。省略 `id` 的合法通知执行但不响应。支持字符串、数字及 null 请求 ID，课程接口使用单条请求帧。解析、请求结构、未知方法和参数错误分别用 `-32700`、`-32600`、`-32601`、`-32602`。运行错误用 `-32000`，消息为相应 CLI 错误码。
