@@ -49,8 +49,19 @@ func boot() (harness.App, error) {
 	if session == "" {
 		session = "demo"
 	}
+	var model harness.Model = harness.Scripted{}
+	switch os.Getenv("DSH_PROVIDER") {
+	case "", "scripted":
+	case "deepseek":
+		model, err = harness.NewDeepSeek(os.Getenv("DSH_BASE_URL"), os.Getenv("DSH_MODEL"), os.Getenv("DEEPSEEK_API_KEY"))
+		if err != nil {
+			return harness.App{}, err
+		}
+	default:
+		return harness.App{}, harness.Code("invalid_config")
+	}
 	return harness.App{
-		Model: harness.Scripted{}, Registry: registry, Rounds: rounds,
+		Model: model, Registry: registry, Rounds: rounds,
 		Journal: harness.Journal{Root: os.Getenv("DSH_STORE")}, Session: session,
 	}, nil
 }

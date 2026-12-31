@@ -1,12 +1,12 @@
-# lesson-04 · 保存并读回已提交的回合
+# lesson-05 · 接入 HTTP 与分片事件流
 
-这是第 04 阶段的 Go 与 TypeScript 练习快照。完成第 04 阶段。对照第 05 阶段查看 HTTP 传输与并发提交。
+这是第 05 阶段的 Go 与 TypeScript 练习快照。完成第 05 阶段。下一步用标准输入驱动另一个进程。
 
 在这个工作树的根目录运行。请使用单独的练习目录和合成数据，保留主分支作为教材。建议使用 macOS 和主分支推荐的 Go 与 Node.js 版本。
 
 ```sh
 npm ci
-npm run lesson -- 04
+npm run lesson -- 05
 ```
 
 三位课号、`--read` 和 `--practice` 的入口在 **main**。回到主工作树看 `docs/lessons/README.md`，确认这一课的起点与完成版。旧版实现只供本地复现实验，勿接入真实凭据或暴露到网络。
