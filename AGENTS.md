@@ -4,7 +4,7 @@
 
 先读 [README](README.md)、[Go 主线](book/README.md)、[课程索引](docs/lessons/README.md) 和 [实现账本](docs/IMPLEMENTATION.md)。修改协议或架构前读 [运行时契约](docs/protocol.md) 与 [上游源码索引](docs/sources.md)。课程的实现增量与上游职责见 [原版 DSH 逐步对照](docs/original-dsh.md)。
 
-续接时先查[开发范围和下一项实验](docs/go-gaps.md#本阶段的取舍)与[可读性复盘](docs/teaching-research.md#可读性复盘)。平台目标是 macOS，原版清单仍保留其他系统的历史观察。
+续接时先查[开发顺序](docs/go-gaps.md#开发顺序)、[下一项实验](docs/go-gaps.md#下一次从这里开始)与[可读性复盘](docs/teaching-research.md#可读性复盘)。交付后把已测结果记入账本，更新下一项实验。平台目标是 macOS，原版清单仍保留其他系统的历史观察。
 
 ## 课程规则
 

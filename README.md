@@ -58,7 +58,8 @@ go run ./_work/cmd/shop -status-only 3
 
 - 项目以 macOS 为验收平台。Go 与 TypeScript 各自实现运行时。原版对照固定在 `0.2.3-alpha.3`，各项行为的已测范围和差异见[对齐账本](docs/parity.md)。
 - 研究实现时，从[一笔订单的五个检查点](docs/labs/launcher.md#一笔订单的五个检查点)进入，或直接查[各主题的复跑命令](#按主题查复跑命令)。
-- Go 版可运行 `headless`、`sdk-minimal`、`acp`、`sdk`。本机阅读器用来学习源码，原版的完整 Web 和桌面应用仍待实现。后续以 [macOS 上维护一个 Go 项目](docs/go-gaps.md#本阶段的取舍)为验收目标。
+- Go 版可运行 `headless`、`sdk-minimal`、`acp`、`sdk`。本机阅读器用来学习源码，原版的完整 Web 和桌面应用仍待实现。
+- [下一阶段](docs/go-gaps.md#开发顺序)要让 Go 版 Agent 修好本仓库的第 13 章练习。第一步先弄清楚，[批准它写报价后，再用 Bash 写收据还需要问一次吗？](docs/go-gaps.md#下一次从这里开始)
 
 ## 边读边检查程序在做什么
 
